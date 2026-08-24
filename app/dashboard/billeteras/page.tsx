@@ -152,8 +152,8 @@ function MovementsDialog({
 
   const sections = wallet
     ? [
-        { label: "Hoy", items: wallet.transactions.filter((t) => t.date === today) },
-        { label: "Esta semana", items: wallet.transactions.filter((t) => t.date >= weekStart && t.date < today) },
+        { label: "Hoy", items: wallet.transactions.filter((t) => t.date === today).slice().reverse() },
+        { label: "Esta semana", items: wallet.transactions.filter((t) => t.date >= weekStart && t.date < today).slice().reverse() },
       ]
     : [];
 
@@ -200,6 +200,9 @@ function MovementsDialog({
                 </div>
               </div>
             </div>
+            <Button variant="outline" className="w-full" onClick={() => wallet && onAdjust(wallet)}>
+              Ajustar saldo
+            </Button>
             {sections.every((s) => s.items.length === 0) ? (
               <p className="py-8 text-center text-sm text-muted-foreground">Sin movimientos esta semana</p>
             ) : (
