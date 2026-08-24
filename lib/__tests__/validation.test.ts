@@ -6,6 +6,7 @@ import {
   budgetSchema,
   recurringSchema,
   configSchema,
+  transferSchema,
 } from "@/lib/validation";
 
 const uuid = "123e4567-e89b-12d3-a456-426614174000";
@@ -58,6 +59,22 @@ describe("categorySchema / sourceSchema", () => {
     expect(categorySchema.safeParse({ name: "Mercado", type: "gasto", icon: "cart", color: "emerald-500" }).success).toBe(true);
     expect(categorySchema.safeParse({ name: "Mercado", type: "gasto", icon: "cart", color: "#ff0000" }).success).toBe(false);
     expect(sourceSchema.safeParse({ name: "Bancolombia", type: "banco", icon: "building", color: "blue-500" }).success).toBe(true);
+  });
+});
+
+describe("transferSchema", () => {
+  const base = { amountOriginal: 50000, currencyOriginal: "COP", fromSourceId: uuid, toSourceId: uuid, date: "2026-08-15" };
+  it("acepta una transferencia válida", () => {
+    expect(transferSchema.safeParse(base).success).toBe(true);
+  });
+  it("permite origen y destino iguales a nivel de esquema (la ruta lo rechaza)", () => {
+    expect(transferSchema.safeParse({ ...base, fromSourceId: uuid, toSourceId: uuid }).success).toBe(true);
+  });
+  it("rechaza montos no positivos", () => {
+    expect(transferSchema.safeParse({ ...base, amountOriginal: 0 }).success).toBe(false);
+  });
+  it("rechaza fecha inválida", () => {
+    expect(transferSchema.safeParse({ ...base, date: "15-08-2026" }).success).toBe(false);
   });
 });
 

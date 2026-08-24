@@ -39,12 +39,37 @@ export type TransactionInput = {
   type: "gasto" | "ingreso";
   amountOriginal: number;
   currencyOriginal: string;
-  categoryId: string;
+  categoryId?: string;
   sourceId: string;
   date: string;
   note?: string;
   recurringId?: string;
 };
+
+export interface TransferInput {
+  amountOriginal: number;
+  currencyOriginal: string;
+  fromSourceId: string;
+  toSourceId: string;
+  date: string;
+  note?: string;
+}
+
+export function useTransfer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TransferInput) =>
+      request("/api/transacciones/transferencia", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: (data) => {
+      if (data?.queued) { toast.info("Sin conexión: se guardó para sincronizar cuando vuelvas a estar en línea"); return; }
+      toast.success("Transferencia registrada");
+      qc.invalidateQueries({ queryKey: ["billeteras"] });
+      qc.invalidateQueries({ queryKey: ["transactions"] });
+      qc.invalidateQueries({ queryKey: ["reports"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+}
 
 export function useTransactions(filters?: TransactionFilters) {
   const params = new URLSearchParams();

@@ -186,12 +186,12 @@ export async function POST(request: NextRequest) {
     ]);
 
     const currencyBase = config.currencyBase || "COP";
-    const category = categories.find((c) => c.id === parsed.data.categoryId);
+    const category = parsed.data.categoryId ? categories.find((c) => c.id === parsed.data.categoryId) : null;
     const source = sources.find((s) => s.id === parsed.data.sourceId);
 
-    if (!category) throw new Error("CATEGORY_NOT_FOUND");
+    if (parsed.data.categoryId && !category) throw new Error("CATEGORY_NOT_FOUND");
     if (!source) throw new Error("SOURCE_NOT_FOUND");
-    if (category.type !== parsed.data.type) throw new Error("CATEGORY_TYPE_MISMATCH");
+    if (category && category.type !== parsed.data.type) throw new Error("CATEGORY_TYPE_MISMATCH");
 
     // Calculate amountBase
     let amountBase = parsed.data.amountOriginal;
@@ -222,7 +222,7 @@ export async function POST(request: NextRequest) {
     ]);
 
     let budgetAlert: { level: "warning" | "exceeded"; categoryName: string; spent: number; limit: number; currency: string } | null = null;
-    if (parsed.data.type === "gasto") {
+    if (parsed.data.type === "gasto" && category) {
       const txDate = parsed.data.date;
       const budgetsRes = await sheets.getRows("Presupuestos!A:I");
       const rateRows: RateRow[] = (await sheets.getRows("TasasCambio!A:F"))

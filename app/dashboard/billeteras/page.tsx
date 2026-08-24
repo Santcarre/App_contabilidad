@@ -4,11 +4,17 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CategoryIcon } from "@/components/ui/icon-picker";
-import { ArrowDownRight, ArrowUpRight, Landmark, Plus, TrendingDown, TrendingUp, Wallet as WalletIcon } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ArrowLeftRight, Landmark, Loader2, Plus, TrendingDown, TrendingUp, Wallet as WalletIcon } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/currency";
+import { localDateString } from "@/lib/utils";
 import { shiftDate } from "@/lib/reports";
 import { useBilleteras } from "@/hooks/use-billeteras";
+import { useCreateTransaction, useTransfer } from "@/hooks/use-transactions";
+import { MoneyInput, parseMoneyInput } from "@/components/ui/money-input";
 import type { Wallet, WalletTransaction } from "@/lib/wallets";
 
 function SkeletonCard() {
@@ -93,11 +99,13 @@ function MovementsDialog({
   currency,
   today,
   onClose,
+  onAdjust,
 }: {
   wallet: Wallet | null;
   currency: string;
   today: string;
   onClose: () => void;
+  onAdjust: (wallet: Wallet) => void;
 }) {
   const weekStart = today ? shiftDate(today, -6) : "";
 
@@ -174,6 +182,173 @@ function MovementsDialog({
             )}
           </div>
         )}
+        {wallet && (
+          <div className="pt-2">
+            <Button variant="outline" className="w-full" onClick={() => onAdjust(wallet)}>
+              <Landmark className="mr-2 h-4 w-4" />
+              Ajustar saldo
+            </Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function TransferDialog({
+  open,
+  onOpenChange,
+  wallets,
+  currency,
+  today,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  wallets: Wallet[];
+  currency: string;
+  today: string;
+}) {
+  const transfer = useTransfer();
+  const [amount, setAmount] = useState("");
+  const [fromId, setFromId] = useState("");
+  const [toId, setToId] = useState("");
+  const [date, setDate] = useState(() => localDateString());
+  const [note, setNote] = useState("");
+
+  const reset = () => {
+    setAmount("");
+    setFromId("");
+    setToId("");
+    setDate(localDateString());
+    setNote("");
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const value = parseMoneyInput(amount);
+    if (!fromId || !toId || value <= 0) return;
+    transfer.mutate(
+      { amountOriginal: value, currencyOriginal: currency, fromSourceId: fromId, toSourceId: toId, date, note: note || undefined },
+      { onSuccess: () => { reset(); onOpenChange(false); } }
+    );
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Transferir entre billeteras</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="transfer-amount">Monto</Label>
+            <MoneyInput id="transfer-amount" placeholder="0,00" value={amount} onChange={setAmount} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="transfer-from">Desde</Label>
+            <Select value={fromId} onValueChange={setFromId}>
+              <SelectTrigger id="transfer-from"><SelectValue placeholder="Billetera de origen" /></SelectTrigger>
+              <SelectContent>
+                {wallets.map((w) => (
+                  <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="transfer-to">Hacia</Label>
+            <Select value={toId} onValueChange={setToId}>
+              <SelectTrigger id="transfer-to"><SelectValue placeholder="Billetera de destino" /></SelectTrigger>
+              <SelectContent>
+                {wallets.map((w) => (
+                  <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="transfer-date">Fecha</Label>
+            <Input id="transfer-date" type="date" value={date} max={localDateString()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="transfer-note">Nota (opcional)</Label>
+            <Input id="transfer-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej: pago de deuda" />
+          </div>
+          <div className="flex gap-2 justify-end pt-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+            <Button type="submit" disabled={transfer.isPending}>
+              {transfer.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Transferir
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AdjustDialog({
+  open,
+  onOpenChange,
+  wallet,
+  currency,
+  today,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  wallet: Wallet | null;
+  currency: string;
+  today: string;
+}) {
+  const createTx = useCreateTransaction();
+  const [newBalance, setNewBalance] = useState("");
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!wallet) return;
+    const target = parseMoneyInput(newBalance);
+    const diff = target - wallet.balance;
+    if (Math.abs(diff) < 0.01) return;
+    createTx.mutate(
+      {
+        type: diff >= 0 ? "ingreso" : "gasto",
+        amountOriginal: Math.abs(Math.round(diff * 100) / 100),
+        currencyOriginal: currency,
+        sourceId: wallet.id,
+        date: today,
+        note: "Ajuste de saldo",
+      },
+      { onSuccess: () => onOpenChange(false) }
+    );
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Ajustar saldo — {wallet?.name}</DialogTitle>
+        </DialogHeader>
+        {wallet && (
+          <form onSubmit={submit} className="space-y-4">
+            <div className="rounded-lg bg-muted p-3 text-sm">
+              Saldo actual: <span className="font-mono font-semibold">{formatCurrency(wallet.balance, currency)}</span>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="adjust-balance">Nuevo saldo</Label>
+              <MoneyInput id="adjust-balance" placeholder="0,00" value={newBalance} onChange={(raw) => setNewBalance(raw)} />
+              <p className="text-xs text-muted-foreground">
+                Se registrará un {wallet.balance > parseMoneyInput(newBalance) ? "gasto" : "ingreso"} de ajuste por la diferencia.
+              </p>
+            </div>
+            <div className="flex gap-2 justify-end pt-2">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+              <Button type="submit" disabled={createTx.isPending}>
+                {createTx.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Guardar ajuste
+              </Button>
+            </div>
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -182,6 +357,8 @@ function MovementsDialog({
 export default function BilleterasPage() {
   const { data, isLoading } = useBilleteras();
   const [selected, setSelected] = useState<Wallet | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [adjustWallet, setAdjustWallet] = useState<Wallet | null>(null);
 
   const currency = data?.currencyBase ?? "COP";
   const today = data?.today ?? "";
@@ -190,17 +367,23 @@ export default function BilleterasPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">Billeteras</h1>
           <p className="text-muted-foreground">Saldos de tus medios de pago</p>
         </div>
-        <Link href="/dashboard/fuentes">
-          <Button variant="outline">
-            <Plus className="mr-2 h-4 w-4" />
-            Gestionar medios de pago
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setTransferOpen(true)}>
+            <ArrowLeftRight className="mr-2 h-4 w-4" />
+            Transferir
           </Button>
-        </Link>
+          <Link href="/dashboard/fuentes">
+            <Button variant="outline">
+              <Plus className="mr-2 h-4 w-4" />
+              Gestionar medios de pago
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <div className="rounded-xl bg-gradient-to-br from-primary via-primary/80 to-primary/60 p-6 text-primary-foreground shadow-md">
@@ -239,7 +422,9 @@ export default function BilleterasPage() {
         </div>
       )}
 
-      <MovementsDialog wallet={selected} currency={currency} today={today} onClose={() => setSelected(null)} />
+      <MovementsDialog wallet={selected} currency={currency} today={today} onClose={() => setSelected(null)} onAdjust={(w) => setAdjustWallet(w)} />
+      <TransferDialog open={transferOpen} onOpenChange={setTransferOpen} wallets={wallets} currency={currency} today={today} />
+      <AdjustDialog open={adjustWallet !== null} onOpenChange={(o) => !o && setAdjustWallet(null)} wallet={adjustWallet} currency={currency} today={today} />
     </div>
   );
 }

@@ -159,6 +159,20 @@ test.describe("flujo principal (login → dashboard → transacción → reporte
   });
 });
 
+test("billeteras: transferir entre billeteras", async ({ page }) => {
+  await loginAs(page);
+  await mockApi(page);
+  await page.goto("/dashboard/billeteras");
+  await page.getByRole("button", { name: "Transferir" }).click();
+  await page.getByLabel("Monto").fill("50000");
+  await page.getByLabel("Desde").click();
+  await page.getByRole("option", { name: "Efectivo" }).click();
+  await page.getByLabel("Hacia").click();
+  await page.getByRole("option", { name: "Bancolombia" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Transferir" }).click();
+  await expect(page.getByText("Transferencia registrada")).toBeVisible();
+});
+
 test("presupuestos: crear desde el diálogo", async ({ page }) => {
   await loginAs(page);
   await mockApi(page);

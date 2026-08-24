@@ -4,11 +4,21 @@ export const transactionSchema = z.object({
   type: z.enum(["gasto", "ingreso"]),
   amountOriginal: z.number().positive().max(999_999_999).multipleOf(0.01),
   currencyOriginal: z.enum(["COP", "USD", "EUR"]),
-  categoryId: z.string().uuid(),
+  // categoryId es opcional: las transferencias y ajustes de saldo no tienen categoría.
+  categoryId: z.string().uuid().optional(),
   sourceId: z.string().uuid(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   note: z.string().max(500).optional(),
   recurringId: z.string().uuid().optional(),
+});
+
+export const transferSchema = z.object({
+  amountOriginal: z.number().positive().max(999_999_999).multipleOf(0.01),
+  currencyOriginal: z.enum(["COP", "USD", "EUR"]),
+  fromSourceId: z.string().uuid(),
+  toSourceId: z.string().uuid(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  note: z.string().max(500).optional(),
 });
 
 export const categorySchema = z.object({

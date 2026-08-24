@@ -112,6 +112,10 @@ export function mockApi(page: Page) {
         offset: 0,
       });
     }
+    if (path === "/api/transacciones/transferencia") {
+      if (method === "POST") return json({ success: true });
+      return route.fulfill({ status: 405, contentType: "application/json", body: JSON.stringify({ error: "Método no permitido" }) });
+    }
     if (path === "/api/reportes") return json(REPORTE);
     if (path === "/api/billeteras") {
       return json({
