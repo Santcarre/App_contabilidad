@@ -5,7 +5,7 @@ import { getRate, convertAmountToBase, parseStoredRate, type RateRow } from "@/l
 import { ExchangeRate } from "@/lib/currency";
 import { budgetPeriodKey, budgetPeriodRange } from "@/lib/reports";
 
-import { sortTransactionsDesc } from "@/lib/transactions";
+import { sortTransactionsDesc, parseTransferId } from "@/lib/transactions";
 import { NextRequest, NextResponse } from "next/server";
 
 async function getConfigFromSheet(sheets: SheetsClient): Promise<any> {
@@ -93,13 +93,13 @@ export async function GET(request: NextRequest) {
 
     // For now, fetch all and filter in memory (TODO: optimize with range queries)
     const batch = await sheets.batchGet([
-      "Transacciones!A:M",
+      "Transacciones!A:N",
       "Categorias!A:H",
       "Fuentes!A:H",
       "TasasCambio!A:F",
       "Configuracion!A:C",
     ]);
-    const txRows = batch["Transacciones!A:M"] ?? [];
+    const txRows = batch["Transacciones!A:N"] ?? [];
     const categories = getCategoriesFromRows(batch["Categorias!A:H"] ?? []);
     const sources = getSourcesFromRows(batch["Fuentes!A:H"] ?? []);
     const exchangeRates = getExchangeRatesFromRows(batch["TasasCambio!A:F"] ?? []);
@@ -121,12 +121,19 @@ export async function GET(request: NextRequest) {
       recurringId: row[10],
       createdAt: row[11],
       updatedAt: row[12],
+      transferId: row[13] || undefined,
     }));
 
     // Apply filters
     if (startDate) transactions = transactions.filter((t) => t.date >= startDate);
     if (endDate) transactions = transactions.filter((t) => t.date <= endDate);
-    if (type) transactions = transactions.filter((t) => t.type === type);
+    if (type) {
+      if (type === "transferencia") {
+        transactions = transactions.filter((t) => !!t.transferId);
+      } else {
+        transactions = transactions.filter((t) => t.type === type && !t.transferId);
+      }
+    }
     if (categoryId) transactions = transactions.filter((t) => t.categoryId === categoryId);
     if (sourceId) transactions = transactions.filter((t) => t.sourceId === sourceId);
 
@@ -148,6 +155,7 @@ export async function GET(request: NextRequest) {
     const enriched = transactions.map((t) => {
       const src = srcMap[t.sourceId];
       const cat = catMap[t.categoryId];
+      const transfer = parseTransferId(t.transferId, srcMap);
       return {
         ...t,
         categoryName: cat?.name || "Desconocida",
@@ -156,6 +164,7 @@ export async function GET(request: NextRequest) {
         sourceName: src?.name || "Desconocida",
         sourceIcon: src?.icon,
         sourceColor: src?.color,
+        ...transfer,
       };
     });
 

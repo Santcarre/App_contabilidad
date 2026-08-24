@@ -9,12 +9,44 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MobileList, MobileCard, MobileActions } from "@/components/layout/mobile-list";
 import { TransactionDetailsDialog } from "@/components/transaccion-detalle";
-import { Plus, ChevronDown, ChevronUp, Download, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, ChevronDown, ChevronUp, Download, Trash2, ChevronLeft, ChevronRight, ArrowLeftRight } from "lucide-react";
 import { formatCurrency, localDateString } from "@/lib/utils";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import Link from "next/link";
+import { CategoryIcon } from "@/components/ui/icon-picker";
 import { useTransactions, useDeleteTransaction, type Transaction } from "@/hooks/use-transactions";
+
+function TxBadge({ tx }: { tx: Transaction }) {
+  if (tx.isTransfer) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-violet-100 text-violet-700">
+        <ArrowLeftRight className="h-3 w-3" />
+        Transferencia
+      </span>
+    );
+  }
+  return (
+    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${tx.type === "gasto" ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}`}>
+      {tx.type === "gasto" ? "Gasto" : "Ingreso"}
+    </span>
+  );
+}
+
+function TxFlow({ tx }: { tx: Transaction }) {
+  const peer = tx.transferPeerName ?? "Billetera";
+  const from = tx.transferDirection === "in" ? peer : (tx.sourceName ?? "Billetera");
+  const to = tx.transferDirection === "in" ? (tx.sourceName ?? "Billetera") : peer;
+  return (
+    <span className="flex items-center gap-1.5">
+      <CategoryIcon name={(tx.transferDirection === "in" ? tx.transferPeerIcon : tx.sourceIcon) ?? ""} color={tx.transferDirection === "in" ? tx.transferPeerColor : tx.sourceColor} className="h-4 w-4" />
+      <span className="truncate">{from}</span>
+      <ArrowLeftRight className="h-3 w-3 text-violet-600" />
+      <CategoryIcon name={(tx.transferDirection === "in" ? tx.sourceIcon : tx.transferPeerIcon) ?? ""} color={tx.transferDirection === "in" ? tx.sourceColor : tx.transferPeerColor} className="h-4 w-4" />
+      <span className="truncate">{to}</span>
+    </span>
+  );
+}
 
 const PAGE_SIZE = 25;
 
@@ -69,13 +101,13 @@ export default function TransaccionesPage() {
     const rows = [
       ["Fecha", "Tipo", "Monto", "Moneda", "Monto base", "Moneda base", "Categoría", "Medio de pago", "Nota"],
       ...sortedTransactions.map((tx) => [
-        tx.date,
-        tx.type === "gasto" ? "Gasto" : "Ingreso",
+         tx.date,
+        tx.isTransfer ? "Transferencia" : (tx.type === "gasto" ? "Gasto" : "Ingreso"),
         tx.amountOriginal,
         tx.currencyOriginal,
         tx.amountBase,
         tx.currencyBase,
-        tx.categoryName ?? "",
+        tx.isTransfer ? (tx.transferDirection === "in" ? `Recibido de ${tx.transferPeerName ?? ""}` : `Enviado a ${tx.transferPeerName ?? ""}`) : (tx.categoryName ?? ""),
         tx.sourceName ?? "",
         tx.note ?? "",
       ]),
@@ -142,6 +174,7 @@ export default function TransaccionesPage() {
                     <SelectItem value="">Todos</SelectItem>
                     <SelectItem value="gasto">Gasto</SelectItem>
                     <SelectItem value="ingreso">Ingreso</SelectItem>
+                    <SelectItem value="transferencia">Transferencia</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -163,12 +196,8 @@ export default function TransaccionesPage() {
                         <span className="text-xs text-muted-foreground">
                           {format(new Date(tx.date), "dd/MM/yyyy", { locale: es })}
                         </span>
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium flex-shrink-0 ${
-                            tx.type === "gasto" ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"
-                          }`}
-                        >
-                          {tx.type === "gasto" ? "Gasto" : "Ingreso"}
+                        <span className="flex-shrink-0">
+                          <TxBadge tx={tx} />
                         </span>
                       </div>
                       <p className="font-mono tabular-nums font-medium">
@@ -183,7 +212,7 @@ export default function TransaccionesPage() {
                         )}
                       </p>
                       <p className="text-sm text-muted-foreground truncate">
-                        {[tx.categoryName, tx.sourceName].filter(Boolean).join(" · ")}
+                        {tx.isTransfer ? <TxFlow tx={tx} /> : [tx.categoryName, tx.sourceName].filter(Boolean).join(" · ")}
                       </p>
                       {tx.note && <p className="text-sm text-muted-foreground truncate">{tx.note}</p>}
                     </div>
@@ -253,9 +282,7 @@ export default function TransaccionesPage() {
                       >
                         <TableCell>{format(new Date(tx.date), "dd/MM/yyyy", { locale: es })}</TableCell>
                         <TableCell>
-                          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${tx.type === "gasto" ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800"}`}>
-                            {tx.type === "gasto" ? "Gasto" : "Ingreso"}
-                          </span>
+                          <TxBadge tx={tx} />
                         </TableCell>
                         <TableCell className="font-mono tabular-nums">
                           {formatCurrency(tx.amountOriginal, tx.currencyOriginal)}
@@ -270,8 +297,8 @@ export default function TransaccionesPage() {
                             {tx.currencyOriginal}
                           </span>
                         </TableCell>
-                        <TableCell>{tx.categoryName}</TableCell>
-                        <TableCell>{tx.sourceName}</TableCell>
+                        <TableCell>{tx.isTransfer ? <TxFlow tx={tx} /> : tx.categoryName}</TableCell>
+                        <TableCell>{tx.isTransfer ? (tx.transferDirection === "in" ? "Recibido" : "Enviado") : tx.sourceName}</TableCell>
                         <TableCell className="max-w-xs truncate">{tx.note || "-"}</TableCell>
                         <TableCell className="text-right whitespace-nowrap">
                           <Link

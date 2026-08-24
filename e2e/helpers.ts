@@ -106,8 +106,10 @@ export function mockApi(page: Page) {
         transactions: [
           { id: "t1", type: "gasto", amountOriginal: 50000, currencyOriginal: "COP", amountBase: 50000, currencyBase: "COP", categoryId: CATEGORIAS[0].id, sourceId: FUENTES[0].id, date: "2026-08-10", note: "Supermercado", recurringId: "", categoryName: "Mercado", categoryIcon: CATEGORIAS[0].icon, categoryColor: CATEGORIAS[0].color, sourceName: "Efectivo", sourceIcon: FUENTES[0].icon, sourceColor: FUENTES[0].color },
           { id: "t2", type: "ingreso", amountOriginal: 2500000, currencyOriginal: "COP", amountBase: 2500000, currencyBase: "COP", categoryId: CATEGORIAS[1].id, sourceId: FUENTES[1].id, date: "2026-08-01", note: "Nómina", recurringId: "", categoryName: "Salario", categoryIcon: CATEGORIAS[1].icon, categoryColor: CATEGORIAS[1].color, sourceName: "Bancolombia", sourceIcon: FUENTES[1].icon, sourceColor: FUENTES[1].color },
+          { id: "tx-out", type: "gasto", amountOriginal: 200000, currencyOriginal: "COP", amountBase: 200000, currencyBase: "COP", categoryId: "", sourceId: FUENTES[0].id, date: "2026-08-11", note: "Transferencia a Bancolombia", recurringId: "", categoryName: "Desconocida", categoryIcon: undefined, categoryColor: undefined, sourceName: "Efectivo", sourceIcon: FUENTES[0].icon, sourceColor: FUENTES[0].color, isTransfer: true, transferLinkId: "lnk1", transferPeerId: FUENTES[1].id, transferPeerName: "Bancolombia", transferPeerIcon: FUENTES[1].icon, transferPeerColor: FUENTES[1].color, transferDirection: "out" },
+          { id: "tx-in", type: "ingreso", amountOriginal: 200000, currencyOriginal: "COP", amountBase: 200000, currencyBase: "COP", categoryId: "", sourceId: FUENTES[1].id, date: "2026-08-11", note: "Transferencia desde Efectivo", recurringId: "", categoryName: "Desconocida", categoryIcon: undefined, categoryColor: undefined, sourceName: "Bancolombia", sourceIcon: FUENTES[1].icon, sourceColor: FUENTES[1].color, isTransfer: true, transferLinkId: "lnk1", transferPeerId: FUENTES[0].id, transferPeerName: "Efectivo", transferPeerIcon: FUENTES[0].icon, transferPeerColor: FUENTES[0].color, transferDirection: "in" },
         ],
-        total: 2,
+        total: 4,
         limit: 25,
         offset: 0,
       });
@@ -129,11 +131,15 @@ export function mockApi(page: Page) {
               { id: "t1", type: "gasto", amountOriginal: 50000, currencyOriginal: "COP", amountBase: 50000, date: "2026-08-15", sourceId: FUENTES[0].id, categoryName: "Mercado", note: "Supermercado" },
               { id: "t2", type: "ingreso", amountOriginal: 1000000, currencyOriginal: "COP", amountBase: 1000000, date: "2026-08-15", sourceId: FUENTES[0].id, categoryName: "Freelance", note: "Pago proyecto" },
               { id: "t3", type: "gasto", amountOriginal: 30000, currencyOriginal: "COP", amountBase: 30000, date: "2026-08-12", sourceId: FUENTES[0].id, categoryName: "Transporte", note: "Domicilio" },
+              { id: "tx-out", type: "gasto", amountOriginal: 200000, currencyOriginal: "COP", amountBase: 200000, date: "2026-08-15", sourceId: FUENTES[0].id, categoryName: undefined, note: "Transferencia a Bancolombia", transferId: `lnk1::${FUENTES[1].id}::out` },
             ],
           },
           {
             id: FUENTES[1].id, name: "Bancolombia", type: "banco", icon: "building-2", color: "blue-500",
-            startOfDay: 0, dayIncome: 0, dayExpense: 0, balance: 0, transactions: [],
+            startOfDay: 0, dayIncome: 0, dayExpense: 0, balance: 0,
+            transactions: [
+              { id: "tx-in", type: "ingreso", amountOriginal: 200000, currencyOriginal: "COP", amountBase: 200000, date: "2026-08-15", sourceId: FUENTES[1].id, categoryName: undefined, note: "Transferencia desde Efectivo", transferId: `lnk1::${FUENTES[0].id}::in` },
+            ],
           },
         ],
       });

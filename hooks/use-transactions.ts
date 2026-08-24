@@ -23,6 +23,14 @@ export interface Transaction {
   date: string;
   note?: string;
   recurringId?: string;
+  transferId?: string;
+  isTransfer?: boolean;
+  transferLinkId?: string;
+  transferPeerId?: string;
+  transferPeerName?: string;
+  transferPeerIcon?: string;
+  transferPeerColor?: string;
+  transferDirection?: "out" | "in";
 }
 
 export interface TransactionFilters {

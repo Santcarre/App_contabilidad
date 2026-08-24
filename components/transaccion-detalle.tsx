@@ -1,5 +1,5 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowUpRight, ArrowDownRight, Repeat } from "lucide-react";
+import { ArrowUpRight, ArrowDownRight, Repeat, ArrowLeftRight } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { formatDate } from "@/lib/currency";
 import { CategoryIcon } from "@/components/ui/icon-picker";
@@ -21,6 +21,10 @@ export function TransactionDetailsDialog({
   tx: Transaction | null;
   onClose: () => void;
 }) {
+  const isTransfer = !!tx?.isTransfer;
+  const peer = tx?.transferPeerName ?? "Billetera";
+  const from = tx?.transferDirection === "in" ? peer : (tx?.sourceName ?? "Billetera");
+  const to = tx?.transferDirection === "in" ? (tx?.sourceName ?? "Billetera") : peer;
   return (
     <Dialog open={tx !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto overscroll-contain">
@@ -30,19 +34,23 @@ export function TransactionDetailsDialog({
               <DialogTitle className="flex items-center gap-2">
                 <span
                   className={`rounded-full p-1.5 ${
-                    tx.type === "ingreso" ? "bg-green-100 text-green-600" : "bg-red-100 text-red-600"
+                    isTransfer
+                      ? "bg-violet-100 text-violet-600"
+                      : tx.type === "ingreso"
+                      ? "bg-green-100 text-green-600"
+                      : "bg-red-100 text-red-600"
                   }`}
                 >
-                  {tx.type === "ingreso" ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
+                  {isTransfer ? <ArrowLeftRight className="h-4 w-4" /> : tx.type === "ingreso" ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
                 </span>
-                {tx.note || tx.categoryName || "Transacción"}
+                {isTransfer ? "Transferencia" : (tx.note || tx.categoryName || "Transacción")}
               </DialogTitle>
             </DialogHeader>
             <div className="rounded-lg bg-muted p-4">
               <p className="text-xs text-muted-foreground">Monto</p>
               <p
                 className={`font-mono text-2xl font-bold tabular-nums ${
-                  tx.type === "ingreso" ? "text-green-600" : "text-red-600"
+                  isTransfer ? "text-violet-600" : tx.type === "ingreso" ? "text-green-600" : "text-red-600"
                 }`}
               >
                 {tx.type === "ingreso" ? "+" : "−"}
@@ -59,18 +67,34 @@ export function TransactionDetailsDialog({
             </div>
             <div className="divide-y">
               <DetailRow label="Tipo">
-                <span className={tx.type === "ingreso" ? "text-green-600" : "text-red-600"}>
-                  {tx.type === "ingreso" ? "Ingreso" : "Gasto"}
-                </span>
+                {isTransfer ? (
+                  <span className="text-violet-600">Transferencia</span>
+                ) : (
+                  <span className={tx.type === "ingreso" ? "text-green-600" : "text-red-600"}>
+                    {tx.type === "ingreso" ? "Ingreso" : "Gasto"}
+                  </span>
+                )}
               </DetailRow>
-              <DetailRow label="Categoría">
-                <span className="flex items-center gap-1.5">
-                  {tx.categoryIcon && (
-                    <CategoryIcon name={tx.categoryIcon} color={tx.categoryColor} className="h-4 w-4" />
-                  )}
-                  {tx.categoryName || "Sin categoría"}
-                </span>
-              </DetailRow>
+              {isTransfer ? (
+                <DetailRow label="Transferencia">
+                  <span className="flex items-center gap-1.5">
+                    <CategoryIcon name={(tx.transferDirection === "in" ? tx.transferPeerIcon : tx.sourceIcon) ?? ""} color={tx.transferDirection === "in" ? tx.transferPeerColor : tx.sourceColor} className="h-4 w-4" />
+                    {from}
+                    <ArrowLeftRight className="h-3 w-3 text-violet-600" />
+                    <CategoryIcon name={(tx.transferDirection === "in" ? tx.sourceIcon : tx.transferPeerIcon) ?? ""} color={tx.transferDirection === "in" ? tx.sourceColor : tx.transferPeerColor} className="h-4 w-4" />
+                    {to}
+                  </span>
+                </DetailRow>
+              ) : (
+                <DetailRow label="Categoría">
+                  <span className="flex items-center gap-1.5">
+                    {tx.categoryIcon && (
+                      <CategoryIcon name={tx.categoryIcon} color={tx.categoryColor} className="h-4 w-4" />
+                    )}
+                    {tx.categoryName || "Sin categoría"}
+                  </span>
+                </DetailRow>
+              )}
               <DetailRow label="Medio de pago">
                 <span className="flex items-center gap-1.5">
                   {tx.sourceIcon && (

@@ -21,6 +21,8 @@ export interface WalletTransaction {
   sourceId: string;
   categoryName?: string;
   note?: string;
+  /** Presente en transferencias: `${linkId}::${peerWalletId}` (la otra billetera). */
+  transferId?: string;
 }
 
 export interface Wallet {

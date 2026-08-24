@@ -3,6 +3,7 @@ import { getSpreadsheetId, getAccessToken } from "@/lib/get-spreadsheet-id";
 import { SheetsClient } from "@/lib/google-sheets";
 import { computeWallets, type WalletSource, type WalletTransaction } from "@/lib/wallets";
 import { parseStoredRate, type RateRow } from "@/lib/currency";
+import { ensureTransaccionesTransferId } from "@/lib/sheets-migration";
 
 export const dynamic = "force-dynamic";
 
@@ -33,9 +34,10 @@ export async function GET(request: NextRequest) {
     const spreadsheetId = await getSpreadsheetId();
     const accessToken = await getAccessToken();
     const sheets = new SheetsClient(accessToken, spreadsheetId);
+    await ensureTransaccionesTransferId(sheets);
 
     const batch = await sheets.batchGet([
-      "Transacciones!A:M",
+      "Transacciones!A:N",
       "Categorias!A:H",
       "Fuentes!A:H",
       "Configuracion!A:C",
@@ -75,7 +77,7 @@ export async function GET(request: NextRequest) {
       if (r[0]) categories.set(r[0], r[1]);
     }
 
-    const transactions: WalletTransaction[] = (batch["Transacciones!A:M"] ?? [])
+    const transactions: WalletTransaction[] = (batch["Transacciones!A:N"] ?? [])
       .slice(1)
       .filter((r) => r[0] && r[7])
       .map((r) => ({
@@ -88,6 +90,7 @@ export async function GET(request: NextRequest) {
         sourceId: r[7],
         categoryName: categories.get(r[6]) ?? undefined,
         note: r[9] || undefined,
+        transferId: r[13] || undefined,
       }));
 
     const wallets = computeWallets(sources, transactions, currencyBase, rateRows, today);

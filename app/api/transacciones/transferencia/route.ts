@@ -2,6 +2,8 @@ import { getSpreadsheetId, getAccessToken } from "@/lib/get-spreadsheet-id";
 import { SheetsClient } from "@/lib/google-sheets";
 import { transferSchema } from "@/lib/validation";
 import { getRate, parseStoredRate, type RateRow } from "@/lib/currency";
+import { buildTransferId } from "@/lib/transactions";
+import { ensureTransaccionesTransferId } from "@/lib/sheets-migration";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(request: NextRequest) {
@@ -57,17 +59,22 @@ export async function POST(request: NextRequest) {
     amountBase = Math.round(amountBase * 100) / 100;
 
     const now = new Date().toISOString();
+    const linkId = crypto.randomUUID();
     const note = parsed.data.note?.trim();
     const fromNote = note ? `Transferencia: ${note}` : `Transferencia a ${to.name}`;
     const toNote = note ? `Transferencia: ${note}` : `Transferencia desde ${from.name}`;
 
+    await ensureTransaccionesTransferId(sheets);
+
     await sheets.append("Transacciones", [
       crypto.randomUUID(), "gasto", parsed.data.amountOriginal, parsed.data.currencyOriginal, amountBase, currencyBase, "",
       parsed.data.fromSourceId, parsed.data.date, fromNote, "", now, now,
+      buildTransferId(linkId, parsed.data.toSourceId, "out"),
     ]);
     await sheets.append("Transacciones", [
       crypto.randomUUID(), "ingreso", parsed.data.amountOriginal, parsed.data.currencyOriginal, amountBase, currencyBase, "",
       parsed.data.toSourceId, parsed.data.date, toNote, "", now, now,
+      buildTransferId(linkId, parsed.data.fromSourceId, "in"),
     ]);
 
     return NextResponse.json({ success: true });

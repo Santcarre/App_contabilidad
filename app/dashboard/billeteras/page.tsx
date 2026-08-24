@@ -73,8 +73,47 @@ function WalletCard({ wallet, currency, onOpen }: { wallet: Wallet; currency: st
   );
 }
 
-function MovementRow({ tx, currency }: { tx: WalletTransaction; currency: string }) {
+function MovementRow({
+  tx,
+  currency,
+  walletMap,
+}: {
+  tx: WalletTransaction;
+  currency: string;
+  walletMap: Record<string, { name: string; icon?: string; color?: string }>;
+}) {
   const isIncome = tx.type === "ingreso";
+  const isTransfer = !!tx.transferId;
+  let peerIcon: string | undefined;
+  let peerColor: string | undefined;
+  if (isTransfer) {
+    const parts = tx.transferId!.split("::");
+    const peerId = parts[1];
+    const peer = walletMap[peerId];
+    peerIcon = peer?.icon;
+    peerColor = peer?.color;
+  }
+  if (isTransfer) {
+    return (
+      <li className="flex items-center gap-3 rounded-lg border p-3">
+        <span className="rounded-full bg-violet-100 p-1.5 text-violet-600">
+          <ArrowLeftRight className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 text-sm font-medium">
+            <span className="rounded bg-violet-50 px-1.5 py-0.5 text-xs font-semibold text-violet-700">Transferencia</span>
+            {peerIcon && <CategoryIcon name={peerIcon} color={peerColor} className="h-4 w-4" />}
+            <span className="truncate">{walletMap[tx.transferId!.split("::")[1]]?.name ?? "Billetera"}</span>
+          </p>
+          <p className="text-xs text-muted-foreground">{formatDate(tx.date)}</p>
+        </div>
+        <p className="font-mono text-sm font-semibold tabular-nums text-violet-600">
+          {tx.type === "ingreso" ? "+" : "−"}
+          {formatCurrency(tx.amountBase, currency)}
+        </p>
+      </li>
+    );
+  }
   return (
     <li className="flex items-center gap-3 rounded-lg border p-3">
       <span
@@ -98,12 +137,14 @@ function MovementsDialog({
   wallet,
   currency,
   today,
+  walletMap,
   onClose,
   onAdjust,
 }: {
   wallet: Wallet | null;
   currency: string;
   today: string;
+  walletMap: Record<string, { name: string; icon?: string; color?: string }>;
   onClose: () => void;
   onAdjust: (wallet: Wallet) => void;
 }) {
@@ -172,7 +213,7 @@ function MovementsDialog({
                       </h3>
                       <ul className="space-y-2">
                         {section.items.map((tx) => (
-                          <MovementRow key={tx.id} tx={tx} currency={currency} />
+                          <MovementRow key={tx.id} tx={tx} currency={currency} walletMap={walletMap} />
                         ))}
                       </ul>
                     </div>
@@ -389,6 +430,7 @@ export default function BilleterasPage() {
   const today = data?.today ?? "";
   const wallets = data?.wallets ?? [];
   const total = wallets.reduce((acc, w) => acc + w.balance, 0);
+  const walletMap = Object.fromEntries(wallets.map((w) => [w.id, { name: w.name, icon: w.icon, color: w.color }]));
 
   return (
     <div className="space-y-6">
@@ -447,7 +489,7 @@ export default function BilleterasPage() {
         </div>
       )}
 
-      <MovementsDialog wallet={selected} currency={currency} today={today} onClose={() => setSelected(null)} onAdjust={(w) => setAdjustWallet(w)} />
+      <MovementsDialog wallet={selected} currency={currency} today={today} walletMap={walletMap} onClose={() => setSelected(null)} onAdjust={(w) => setAdjustWallet(w)} />
       <TransferDialog open={transferOpen} onOpenChange={setTransferOpen} wallets={wallets} currency={currency} today={today} />
       <AdjustDialog open={adjustWallet !== null} onOpenChange={(o) => !o && setAdjustWallet(null)} wallet={adjustWallet} currency={currency} today={today} />
     </div>

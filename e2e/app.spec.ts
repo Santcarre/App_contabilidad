@@ -82,7 +82,7 @@ test.describe("flujo principal (login → dashboard → transacción → reporte
     const table = page.locator("table");
     await expect(table.getByText("Supermercado")).toBeVisible();
     await expect(table.getByText("Nómina")).toBeVisible();
-    await expect(page.getByText("2 transacciones")).toBeVisible();
+    await expect(page.getByText("4 transacciones")).toBeVisible();
   });
 
   test("detalle de transacción desde la lista: click en la fila abre el diálogo", async ({ page }) => {
@@ -171,6 +171,25 @@ test("billeteras: transferir entre billeteras", async ({ page }) => {
   await page.getByRole("option", { name: "Bancolombia" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Transferir" }).click();
   await expect(page.getByText("Transferencia registrada")).toBeVisible();
+});
+
+test("transacciones: las transferencias aparecen etiquetadas como Transferencia", async ({ page }) => {
+  await loginAs(page);
+  await mockApi(page);
+  await page.goto("/dashboard/transacciones");
+  const table = page.locator("table");
+  await expect(table.getByText("Transferencia", { exact: true }).first()).toBeVisible();
+  await expect(table.getByText("Efectivo").first()).toBeVisible();
+  await expect(table.getByText("Bancolombia").first()).toBeVisible();
+});
+
+test("billeteras: la transferencia aparece en los movimientos de la billetera", async ({ page }) => {
+  await loginAs(page);
+  await mockApi(page);
+  await page.goto("/dashboard/billeteras");
+  await page.getByRole("button", { name: /Efectivo/ }).first().click();
+  await expect(page.getByText("Transferencia").first()).toBeVisible();
+  await expect(page.getByText("Bancolombia").first()).toBeVisible();
 });
 
 test("presupuestos: crear desde el diálogo", async ({ page }) => {
