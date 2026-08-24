@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CategoryIcon } from "@/components/ui/icon-picker";
-import { ArrowDownRight, ArrowUpRight, ArrowLeftRight, Landmark, Loader2, Plus, TrendingDown, TrendingUp, Wallet as WalletIcon } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ArrowLeftRight, DollarSign, Landmark, Loader2, Plus, TrendingDown, TrendingUp, Wallet as WalletIcon } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/currency";
 import { localDateString } from "@/lib/utils";
 import { shiftDate } from "@/lib/reports";
@@ -215,6 +215,9 @@ function TransferDialog({
   const [date, setDate] = useState(() => localDateString());
   const [note, setNote] = useState("");
 
+  const fromWallet = wallets.find((w) => w.id === fromId);
+  const toWallet = wallets.find((w) => w.id === toId);
+
   const reset = () => {
     setAmount("");
     setFromId("");
@@ -242,29 +245,48 @@ function TransferDialog({
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="transfer-amount">Monto</Label>
-            <MoneyInput id="transfer-amount" placeholder="0,00" value={amount} onChange={setAmount} />
+            <div className="relative">
+              <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+              <MoneyInput id="transfer-amount" placeholder="0.00" value={amount} onChange={setAmount} className="pl-9" />
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="transfer-from">Desde</Label>
-            <Select value={fromId} onValueChange={setFromId}>
-              <SelectTrigger id="transfer-from"><SelectValue placeholder="Billetera de origen" /></SelectTrigger>
-              <SelectContent>
-                {wallets.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-2">
+              {fromWallet && <CategoryIcon name={fromWallet.icon} color={fromWallet.color} className="h-5 w-5 shrink-0" />}
+              <Select value={fromId} onValueChange={setFromId}>
+                <SelectTrigger id="transfer-from"><SelectValue placeholder="Billetera de origen" /></SelectTrigger>
+                <SelectContent>
+                  {wallets.map((w) => (
+                    <SelectItem key={w.id} value={w.id}>
+                      <span className="flex items-center gap-2">
+                        <CategoryIcon name={w.icon} color={w.color} className="h-4 w-4" />
+                        {w.name}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="transfer-to">Hacia</Label>
-            <Select value={toId} onValueChange={setToId}>
-              <SelectTrigger id="transfer-to"><SelectValue placeholder="Billetera de destino" /></SelectTrigger>
-              <SelectContent>
-                {wallets.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-2">
+              {toWallet && <CategoryIcon name={toWallet.icon} color={toWallet.color} className="h-5 w-5 shrink-0" />}
+              <Select value={toId} onValueChange={setToId}>
+                <SelectTrigger id="transfer-to"><SelectValue placeholder="Billetera de destino" /></SelectTrigger>
+                <SelectContent>
+                  {wallets.map((w) => (
+                    <SelectItem key={w.id} value={w.id}>
+                      <span className="flex items-center gap-2">
+                        <CategoryIcon name={w.icon} color={w.color} className="h-4 w-4" />
+                        {w.name}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="transfer-date">Fecha</Label>
@@ -335,7 +357,10 @@ function AdjustDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="adjust-balance">Nuevo saldo</Label>
-              <MoneyInput id="adjust-balance" placeholder="0,00" value={newBalance} onChange={(raw) => setNewBalance(raw)} />
+              <div className="relative">
+                <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                <MoneyInput id="adjust-balance" placeholder="0.00" value={newBalance} onChange={(raw) => setNewBalance(raw)} className="pl-9" />
+              </div>
               <p className="text-xs text-muted-foreground">
                 Se registrará un {wallet.balance > parseMoneyInput(newBalance) ? "gasto" : "ingreso"} de ajuste por la diferencia.
               </p>
