@@ -3,6 +3,7 @@ import {
   computeDebtSummary,
   computeDueStatus,
   computeNetWorth,
+  countDueAlertsByDirection,
   sortDebtsByUrgency,
   suggestPaymentBreakdown,
   summarizeDebts,
@@ -10,7 +11,12 @@ import {
   type DebtRecord,
 } from "@/lib/debts";
 import type { RateRow } from "@/lib/currency";
-import { convertDebtAmountOrThrow } from "@/lib/debts-sheets";
+import {
+  convertDebtAmountOrThrow,
+  parseDebtPaymentRows,
+  parseDebtRows,
+  parseSheetNumber,
+} from "@/lib/debts-sheets";
 import { invalidateDebtQueries } from "@/hooks/use-debts";
 
 const TODAY = "2026-08-15";
@@ -181,5 +187,47 @@ describe("invalidateDebtQueries", () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["transactions"] });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["billeteras"] });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["reports"] });
+  });
+});
+
+describe("parseSheetNumber y parsers de filas es-CO / en-US", () => {
+  it("parsea decimales con coma (es-CO), punto (en-US) y miles sin truncar centavos ni tasas", () => {
+    expect(parseSheetNumber("333,33")).toBe(333.33);
+    expect(parseSheetNumber("1,5")).toBe(1.5);
+    expect(parseSheetNumber("1.000,50")).toBe(1000.5);
+    expect(parseSheetNumber("1.000.000")).toBe(1000000);
+    expect(parseSheetNumber("333.33")).toBe(333.33);
+    expect(parseSheetNumber("1,000.50")).toBe(1000.5);
+    expect(parseSheetNumber("1,000,000")).toBe(1000000);
+    expect(parseSheetNumber(250.75)).toBe(250.75);
+  });
+
+  it("parseDebtRows y parseDebtPaymentRows conservan decimales es-CO de Google Sheets", () => {
+    const [d] = parseDebtRows([
+      ["id"],
+      ["d1", "debo", "Banco", "Moto", "333,33", "USD", "1,5", "3", "2026-01-01", "2026-09-01", "activa", "", "", ""],
+    ]);
+    expect(d.principalOriginal).toBe(333.33);
+    expect(d.interestRate).toBe(1.5);
+
+    const [p] = parseDebtPaymentRows([
+      ["id"],
+      ["p1", "d1", "115,83", "111,11", "4,72", "USD", "s1", "2026-08-01", "", "tx1", ""],
+    ]);
+    expect(p.amountOriginal).toBe(115.83);
+    expect(p.principalPortion).toBe(111.11);
+    expect(p.interestPortion).toBe(4.72);
+  });
+});
+
+describe("countDueAlertsByDirection", () => {
+  it("separa alertas vencidas y por vencer por dirección (debo vs me_deben)", () => {
+    const items = [
+      computeDebtSummary(debt({ id: "d-ok", direction: "debo", dueDate: "2026-09-30" }), [], "COP", [], TODAY),
+      computeDebtSummary(debt({ id: "c-venc", direction: "me_deben", dueDate: "2026-08-10" }), [], "COP", [], TODAY),
+      computeDebtSummary(debt({ id: "c-prox", direction: "me_deben", dueDate: "2026-08-18" }), [], "COP", [], TODAY),
+    ];
+    expect(countDueAlertsByDirection(items, "debo")).toEqual({ overdueCount: 0, dueSoonCount: 0 });
+    expect(countDueAlertsByDirection(items, "me_deben")).toEqual({ overdueCount: 1, dueSoonCount: 1 });
   });
 });

@@ -29,19 +29,48 @@ export function parseRateRows(rows: any[][]): RateRow[] {
     }));
 }
 
+export function parseSheetNumber(v: unknown): number {
+  if (typeof v === "number") return Number.isFinite(v) ? v : NaN;
+  if (v === undefined || v === null) return NaN;
+  const cleaned = String(v).trim().replace(/[^\d.,-]/g, "");
+  if (!cleaned) return NaN;
+  const hasComma = cleaned.includes(",");
+  const hasDot = cleaned.includes(".");
+  if (hasComma && hasDot) {
+    const lastComma = cleaned.lastIndexOf(",");
+    const lastDot = cleaned.lastIndexOf(".");
+    if (lastComma > lastDot) {
+      return parseFloat(cleaned.replace(/\./g, "").replace(",", "."));
+    }
+    return parseFloat(cleaned.replace(/,/g, ""));
+  }
+  if (hasComma) {
+    const commaCount = (cleaned.match(/,/g) ?? []).length;
+    if (commaCount > 1) return parseFloat(cleaned.replace(/,/g, ""));
+    return parseFloat(cleaned.replace(",", "."));
+  }
+  if (hasDot) {
+    const dotCount = (cleaned.match(/\./g) ?? []).length;
+    if (dotCount > 1) return parseFloat(cleaned.replace(/\./g, ""));
+    return parseFloat(cleaned);
+  }
+  return parseFloat(cleaned);
+}
+
 export function parseDebtRows(rows: any[][]): Array<DebtRecord & { rowNumber: number }> {
   const result: Array<DebtRecord & { rowNumber: number }> = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
     if (!r || !r[0]) continue;
-    const interestRaw = r[6] !== undefined && r[6] !== "" ? parseFloat(r[6]) : null;
-    const installmentsRaw = r[7] !== undefined && r[7] !== "" ? parseInt(r[7], 10) : null;
+    const interestRaw = r[6] !== undefined && r[6] !== "" ? parseSheetNumber(r[6]) : null;
+    const installmentsRaw = r[7] !== undefined && r[7] !== "" ? parseInt(String(r[7]), 10) : null;
+    const principalParsed = parseSheetNumber(r[4]);
     result.push({
       id: r[0],
       direction: (r[1] === "me_deben" ? "me_deben" : "debo") as DebtDirection,
       counterparty: r[2] || "",
       description: r[3] || undefined,
-      principalOriginal: parseFloat(r[4]) || 0,
+      principalOriginal: Number.isFinite(principalParsed) ? principalParsed : 0,
       currencyOriginal: r[5] || "COP",
       interestRate: interestRaw !== null && Number.isFinite(interestRaw) ? interestRaw : null,
       totalInstallments: installmentsRaw !== null && Number.isFinite(installmentsRaw) ? installmentsRaw : null,
@@ -62,12 +91,15 @@ export function parseDebtPaymentRows(rows: any[][]): Array<DebtPaymentRecord & {
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
     if (!r || !r[0]) continue;
+    const amountParsed = parseSheetNumber(r[2]);
+    const principalParsed = parseSheetNumber(r[3]);
+    const interestParsed = parseSheetNumber(r[4]);
     result.push({
       id: r[0],
       debtId: r[1] || "",
-      amountOriginal: parseFloat(r[2]) || 0,
-      principalPortion: parseFloat(r[3]) || 0,
-      interestPortion: parseFloat(r[4]) || 0,
+      amountOriginal: Number.isFinite(amountParsed) ? amountParsed : 0,
+      principalPortion: Number.isFinite(principalParsed) ? principalParsed : 0,
+      interestPortion: Number.isFinite(interestParsed) ? interestParsed : 0,
       currencyOriginal: r[5] || "COP",
       sourceId: r[6] || undefined,
       date: r[7] || "",

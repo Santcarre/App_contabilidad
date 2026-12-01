@@ -68,4 +68,21 @@ describe("ensureDebtsSheets", () => {
     await ensureDebtsSheets({ getSheetTitles, createSheetsWithHeaders }, "sheet-2");
     expect(createSheetsWithHeaders).not.toHaveBeenCalled();
   });
+
+  it("deduplica migraciones concurrentes para el mismo spreadsheetId en arranque en frío", async () => {
+    resetDebtsMigrationCache();
+    const getSheetTitles = vi.fn(
+      () => new Promise<string[]>((resolve) => setTimeout(() => resolve(["Transacciones"]), 20))
+    );
+    const createSheetsWithHeaders = vi.fn().mockResolvedValue(undefined);
+    const fakeSheets = { getSheetTitles, createSheetsWithHeaders };
+
+    await Promise.all([
+      ensureDebtsSheets(fakeSheets, "sheet-race"),
+      ensureDebtsSheets(fakeSheets, "sheet-race"),
+    ]);
+
+    expect(getSheetTitles).toHaveBeenCalledTimes(1);
+    expect(createSheetsWithHeaders).toHaveBeenCalledTimes(1);
+  });
 });

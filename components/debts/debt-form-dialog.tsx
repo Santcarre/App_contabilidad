@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -81,8 +81,16 @@ export function DebtFormDialog({
     return Array.from(set);
   }, [activeCurrencies, currencyBase, editingDebt]);
 
+  const wasOpenRef = useRef(false);
+  const lastEditIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    const editTargetChanged = open && (editingDebt?.id ?? null) !== lastEditIdRef.current;
+    wasOpenRef.current = open;
+    lastEditIdRef.current = open ? (editingDebt?.id ?? null) : null;
+
+    if (!justOpened && !editTargetChanged) return;
     if (editingDebt) {
       setDirection(editingDebt.direction);
       setCounterparty(editingDebt.counterparty);
@@ -116,7 +124,14 @@ export function DebtFormDialog({
       const def = activeSources.find((s) => s.isDefault) ?? activeSources[0];
       setSourceId(def?.id ?? "");
     }
-  }, [open, editingDebt, defaultDirection, currencyBase, activeSources]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editingDebt?.id, defaultDirection, currencyBase]);
+
+  useEffect(() => {
+    if (!open || editingDebt || sourceId || activeSources.length === 0) return;
+    const def = activeSources.find((s) => s.isDefault) ?? activeSources[0];
+    if (def) setSourceId(def.id);
+  }, [open, editingDebt, sourceId, activeSources]);
 
   const isPending = createDebt.isPending || updateDebt.isPending;
 
@@ -171,7 +186,7 @@ export function DebtFormDialog({
           totalInstallments: parsedInstallments,
           startDate,
           dueDate: dueDate || null,
-          status,
+          ...(status !== editingDebt.status ? { status } : {}),
         });
       } else {
         await createDebt.mutateAsync({

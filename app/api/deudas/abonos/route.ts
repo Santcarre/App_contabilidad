@@ -66,6 +66,12 @@ export async function POST(request: NextRequest) {
     const principalApplied = Math.min(remainingPrincipal, round2(data.principalPortion));
     const interestApplied = round2(data.interestPortion);
     const amountOriginal = round2(principalApplied + interestApplied);
+    if (amountOriginal <= 0) {
+      return NextResponse.json(
+        { error: "La deuda ya no tiene saldo pendiente para aplicar este abono" },
+        { status: 400 }
+      );
+    }
     const now = new Date().toISOString();
     const paymentId = crypto.randomUUID();
     let transactionId = "";
@@ -173,8 +179,6 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "Abono no encontrado" }, { status: 404 });
     }
 
-    await sheets.deleteRows("AbonosDeuda", payment.rowNumber);
-
     if (payment.transactionId) {
       const txRows = batch["Transacciones!A:N"] ?? [];
       const txIdx = txRows.findIndex((r, i) => i > 0 && r[0] === payment.transactionId);
@@ -196,6 +200,8 @@ export async function DELETE(request: NextRequest) {
         ]);
       }
     }
+
+    await sheets.deleteRows("AbonosDeuda", payment.rowNumber);
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

@@ -65,13 +65,15 @@ export function DebtDetailDialog({
   onClose,
   onAddPayment,
   onDeletePayment,
+  isDeletingPayment = false,
 }: {
   debt: DebtSummary | null;
   payments: EnrichedDebtPayment[];
   currencyBase: string;
   onClose: () => void;
   onAddPayment: (debtId: string) => void;
-  onDeletePayment: (paymentId: string) => void;
+  onDeletePayment: (payment: EnrichedDebtPayment) => void;
+  isDeletingPayment?: boolean;
 }) {
   if (!debt) return null;
 
@@ -223,7 +225,8 @@ export function DebtDetailDialog({
                       size="icon"
                       className="h-10 w-10 flex-shrink-0 text-red-600 hover:text-red-700"
                       aria-label="Eliminar abono"
-                      onClick={() => onDeletePayment(p.id)}
+                      disabled={isDeletingPayment}
+                      onClick={() => onDeletePayment(p)}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>

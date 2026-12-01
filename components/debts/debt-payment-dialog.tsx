@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -93,8 +93,16 @@ export function DebtPaymentDialog({
     );
   }
 
+  const wasOpenRef = useRef(false);
+  const lastInitialIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    const targetChanged = open && initialDebtId !== lastInitialIdRef.current;
+    wasOpenRef.current = open;
+    lastInitialIdRef.current = open ? initialDebtId : null;
+
+    if (!justOpened && !targetChanged) return;
     const target =
       (initialDebtId && activeDebts.find((d) => d.id === initialDebtId)) ||
       activeDebts[0] ||
@@ -106,7 +114,14 @@ export function DebtPaymentDialog({
     setSourceId(def?.id ?? "");
     setDate(localToday());
     setNote("");
-  }, [open, initialDebtId, activeDebts, activeSources]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialDebtId]);
+
+  useEffect(() => {
+    if (!open || sourceId || activeSources.length === 0) return;
+    const def = activeSources.find((s) => s.isDefault) ?? activeSources[0];
+    if (def) setSourceId(def.id);
+  }, [open, sourceId, activeSources]);
 
   function handleDebtChange(nextId: string) {
     setSelectedDebtId(nextId);

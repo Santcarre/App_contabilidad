@@ -224,9 +224,17 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const nextStatus =
-      parsed.data.status ??
-      (round2(parsed.data.principalOriginal - paidPrincipal) <= 0.005 ? "pagada" : existing.status === "pagada" ? "activa" : existing.status);
+    const remainingAfterEdit = round2(parsed.data.principalOriginal - paidPrincipal);
+    let nextStatus = existing.status;
+    if (parsed.data.status === "cancelada") {
+      nextStatus = "cancelada";
+    } else if (parsed.data.status === "pagada" && existing.status !== "pagada") {
+      nextStatus = "pagada";
+    } else if (parsed.data.status === "activa" && existing.status === "cancelada") {
+      nextStatus = remainingAfterEdit <= 0.005 ? "pagada" : "activa";
+    } else if (existing.status !== "cancelada") {
+      nextStatus = remainingAfterEdit <= 0.005 ? "pagada" : "activa";
+    }
 
     const now = new Date().toISOString();
     await sheets.update(`Deudas!A${existing.rowNumber}:N${existing.rowNumber}`, [
@@ -285,8 +293,6 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    await sheets.deleteRows("Deudas", existing.rowNumber);
-
     if (existing.initialTransactionId) {
       const txRows = batch["Transacciones!A:N"] ?? [];
       const txIdx = txRows.findIndex((r, i) => i > 0 && r[0] === existing.initialTransactionId);
@@ -294,6 +300,8 @@ export async function DELETE(request: NextRequest) {
         await sheets.deleteRows("Transacciones", txIdx + 1);
       }
     }
+
+    await sheets.deleteRows("Deudas", existing.rowNumber);
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

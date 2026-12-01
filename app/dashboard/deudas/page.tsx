@@ -50,7 +50,11 @@ import { useConfig } from "@/hooks/use-config";
 import { formatCurrency } from "@/lib/utils";
 import { formatDate } from "@/lib/currency";
 import { exportToCSV } from "@/utils/export";
-import type { DebtDirection, DebtSummary } from "@/lib/debts";
+import {
+  countDueAlertsByDirection,
+  type DebtDirection,
+  type DebtSummary,
+} from "@/lib/debts";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -229,6 +233,8 @@ export default function DeudasPage() {
   const [detailDebtId, setDetailDebtId] = useState<string | null>(null);
   const [confirmDeleteDebt, setConfirmDeleteDebt] =
     useState<DebtSummary | null>(null);
+  const [confirmDeletePayment, setConfirmDeletePayment] =
+    useState<EnrichedDebtPayment | null>(null);
 
   const debts = useMemo(() => data?.debts ?? [], [data]);
   const payments = useMemo(() => data?.payments ?? [], [data]);
@@ -259,6 +265,14 @@ export default function DeudasPage() {
     () =>
       debts.filter((d) => d.direction === "me_deben" && d.status === "activa")
         .length,
+    [debts]
+  );
+  const payableAlerts = useMemo(
+    () => countDueAlertsByDirection(debts, "debo"),
+    [debts]
+  );
+  const receivableAlerts = useMemo(
+    () => countDueAlertsByDirection(debts, "me_deben"),
     [debts]
   );
 
@@ -351,6 +365,16 @@ export default function DeudasPage() {
       await deleteDebt.mutateAsync(confirmDeleteDebt.id);
       if (detailDebtId === confirmDeleteDebt.id) setDetailDebtId(null);
       setConfirmDeleteDebt(null);
+    } catch {
+      // Handled in mutation toast
+    }
+  }
+
+  async function handleConfirmDeletePayment() {
+    if (!confirmDeletePayment) return;
+    try {
+      await deletePayment.mutateAsync(confirmDeletePayment.id);
+      setConfirmDeletePayment(null);
     } catch {
       // Handled in mutation toast
     }
@@ -482,15 +506,15 @@ export default function DeudasPage() {
                 {payableActiveCount}{" "}
                 {payableActiveCount === 1 ? "activa" : "activas"}
               </span>
-              {summary.overdueCount > 0 && (
+              {payableAlerts.overdueCount > 0 && (
                 <Badge variant="destructive">
-                  {summary.overdueCount} vencida
-                  {summary.overdueCount === 1 ? "" : "s"}
+                  {payableAlerts.overdueCount} vencida
+                  {payableAlerts.overdueCount === 1 ? "" : "s"}
                 </Badge>
               )}
-              {summary.dueSoonCount > 0 && (
+              {payableAlerts.dueSoonCount > 0 && (
                 <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100">
-                  {summary.dueSoonCount} por vencer
+                  {payableAlerts.dueSoonCount} por vencer
                 </Badge>
               )}
             </div>
@@ -510,10 +534,23 @@ export default function DeudasPage() {
                 {formatCurrency(summary.totalReceivable, currencyBase)}
               </div>
             )}
-            <p className="text-xs text-muted-foreground">
-              {receivableActiveCount}{" "}
-              {receivableActiveCount === 1 ? "activa" : "activas"}
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span>
+                {receivableActiveCount}{" "}
+                {receivableActiveCount === 1 ? "activa" : "activas"}
+              </span>
+              {receivableAlerts.overdueCount > 0 && (
+                <Badge variant="destructive">
+                  {receivableAlerts.overdueCount} vencida
+                  {receivableAlerts.overdueCount === 1 ? "" : "s"}
+                </Badge>
+              )}
+              {receivableAlerts.dueSoonCount > 0 && (
+                <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100">
+                  {receivableAlerts.dueSoonCount} por vencer
+                </Badge>
+              )}
+            </div>
           </CardContent>
         </Card>
 
@@ -701,7 +738,8 @@ export default function DeudasPage() {
                                   size="icon"
                                   className="text-red-600 hover:text-red-700"
                                   aria-label="Eliminar abono"
-                                  onClick={() => deletePayment.mutate(p.id)}
+                                  disabled={deletePayment.isPending}
+                                  onClick={() => setConfirmDeletePayment(p)}
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
@@ -766,7 +804,8 @@ export default function DeudasPage() {
                               size="icon"
                               className="h-11 w-11 text-red-600 hover:text-red-700"
                               aria-label="Eliminar abono"
-                              onClick={() => deletePayment.mutate(p.id)}
+                              disabled={deletePayment.isPending}
+                              onClick={() => setConfirmDeletePayment(p)}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -808,23 +847,43 @@ export default function DeudasPage() {
           setDetailDebtId(null);
           openPaymentDialog(id);
         }}
-        onDeletePayment={(paymentId) => deletePayment.mutate(paymentId)}
+        onDeletePayment={(payment) => setConfirmDeletePayment(payment)}
+        isDeletingPayment={deletePayment.isPending}
       />
 
       <Dialog
         open={Boolean(confirmDeleteDebt)}
-        onOpenChange={(o) => !o && setConfirmDeleteDebt(null)}
+        onOpenChange={(o) => !o && !deleteDebt.isPending && setConfirmDeleteDebt(null)}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Eliminar deuda</DialogTitle>
             <DialogDescription>
-              ¿Seguro que deseas eliminar la deuda con{" "}
-              <span className="font-semibold text-foreground">
-                {confirmDeleteDebt?.counterparty}
-              </span>
-              ? También se eliminarán sus abonos y las transacciones vinculadas
-              en tus billeteras.
+              {confirmDeleteDebt && confirmDeleteDebt.paidInstallments > 0 ? (
+                <>
+                  La deuda con{" "}
+                  <span className="font-semibold text-foreground">
+                    {confirmDeleteDebt.counterparty}
+                  </span>{" "}
+                  tiene {confirmDeleteDebt.paidInstallments}{" "}
+                  {confirmDeleteDebt.paidInstallments === 1
+                    ? "abono registrado"
+                    : "abonos registrados"}
+                  . Elimina primero sus abonos o edítala para marcarla como
+                  cancelada.
+                </>
+              ) : (
+                <>
+                  ¿Seguro que deseas eliminar la deuda con{" "}
+                  <span className="font-semibold text-foreground">
+                    {confirmDeleteDebt?.counterparty}
+                  </span>
+                  ?
+                  {confirmDeleteDebt?.initialTransactionId
+                    ? " También se eliminará el movimiento inicial vinculado en tu billetera."
+                    : ""}
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
@@ -834,15 +893,78 @@ export default function DeudasPage() {
               disabled={deleteDebt.isPending}
               className="min-h-[40px]"
             >
+              {confirmDeleteDebt && confirmDeleteDebt.paidInstallments > 0
+                ? "Cerrar"
+                : "Cancelar"}
+            </Button>
+            {confirmDeleteDebt && confirmDeleteDebt.paidInstallments > 0 ? (
+              <Button
+                onClick={() => {
+                  const target = confirmDeleteDebt;
+                  setConfirmDeleteDebt(null);
+                  openEditDebt(target);
+                }}
+                className="min-h-[40px]"
+              >
+                Editar deuda
+              </Button>
+            ) : (
+              <Button
+                variant="destructive"
+                onClick={handleConfirmDeleteDebt}
+                disabled={deleteDebt.isPending}
+                className="min-h-[40px]"
+              >
+                {deleteDebt.isPending ? "Eliminando..." : "Eliminar deuda"}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(confirmDeletePayment)}
+        onOpenChange={(o) =>
+          !o && !deletePayment.isPending && setConfirmDeletePayment(null)
+        }
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Eliminar abono</DialogTitle>
+            <DialogDescription>
+              ¿Seguro que deseas eliminar el abono de{" "}
+              <span className="font-semibold text-foreground">
+                {confirmDeletePayment
+                  ? formatCurrency(
+                      confirmDeletePayment.amountOriginal,
+                      confirmDeletePayment.currencyOriginal
+                    )
+                  : ""}
+              </span>{" "}
+              asociado a{" "}
+              <span className="font-semibold text-foreground">
+                {confirmDeletePayment?.debtCounterparty}
+              </span>
+              ? Se revertirá su movimiento en billetera si fue registrado y se
+              recalculará el saldo pendiente.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setConfirmDeletePayment(null)}
+              disabled={deletePayment.isPending}
+              className="min-h-[40px]"
+            >
               Cancelar
             </Button>
             <Button
               variant="destructive"
-              onClick={handleConfirmDeleteDebt}
-              disabled={deleteDebt.isPending}
+              onClick={handleConfirmDeletePayment}
+              disabled={deletePayment.isPending}
               className="min-h-[40px]"
             >
-              {deleteDebt.isPending ? "Eliminando..." : "Eliminar deuda"}
+              {deletePayment.isPending ? "Eliminando..." : "Confirmar eliminación"}
             </Button>
           </DialogFooter>
         </DialogContent>

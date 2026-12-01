@@ -90,16 +90,29 @@ test.describe("Módulo de Deudas y Abonos-Deuda", () => {
     });
   });
 
-  test("abre detalle de deuda y elimina un abono", async ({ page }) => {
+  test("abre detalle de deuda y elimina un abono tras confirmar", async ({ page }) => {
     await page.goto("/dashboard/deudas");
     await page.getByRole("button", { name: "Detalle" }).first().click();
 
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "Bancolombia" })).toBeVisible();
-    await expect(dialog.getByText(/Cuota 1/)).toBeVisible();
+    const detailDialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Bancolombia" }) });
+    await expect(detailDialog).toBeVisible();
+    await expect(detailDialog.getByText(/Cuota 1/)).toBeVisible();
 
-    await dialog.getByRole("button", { name: "Eliminar abono" }).first().click();
+    await detailDialog.getByRole("button", { name: "Eliminar abono" }).first().click();
+    const confirmDialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Eliminar abono" }) });
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole("button", { name: "Confirmar eliminación" }).click();
     await expect(page.getByText("Abono eliminado")).toBeVisible();
+  });
+
+  test("muestra aviso preciso al intentar eliminar una deuda con abonos registrados", async ({ page }) => {
+    await page.goto("/dashboard/deudas");
+    await page.getByRole("button", { name: "Eliminar deuda Bancolombia" }).click();
+
+    const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Eliminar deuda" }) });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(/Elimina primero sus abonos/)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Editar deuda" })).toBeVisible();
   });
 
   test("muestra tarjeta Patrimonio neto en Inicio y Reportes", async ({ page }) => {

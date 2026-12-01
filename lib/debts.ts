@@ -187,6 +187,20 @@ export function summarizeDebts(debts: DebtSummary[]): DebtsOverview {
   };
 }
 
+export function countDueAlertsByDirection(
+  debts: DebtSummary[],
+  direction: DebtDirection
+): { overdueCount: number; dueSoonCount: number } {
+  let overdueCount = 0;
+  let dueSoonCount = 0;
+  for (const d of debts) {
+    if (d.direction !== direction || d.status !== "activa" || d.remainingPrincipal <= 0) continue;
+    if (d.dueStatus === "vencida") overdueCount += 1;
+    else if (d.dueStatus === "proxima") dueSoonCount += 1;
+  }
+  return { overdueCount, dueSoonCount };
+}
+
 export function suggestPaymentBreakdown(
   debt: Pick<DebtSummary, "remainingPrincipal" | "interestRate" | "totalInstallments" | "paidInstallments">
 ): { suggestedPrincipal: number | null; suggestedInterest: number } {
