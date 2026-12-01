@@ -7,6 +7,8 @@ import {
   recurringSchema,
   configSchema,
   transferSchema,
+  debtSchema,
+  debtPaymentSchema,
 } from "@/lib/validation";
 
 const uuid = "123e4567-e89b-12d3-a456-426614174000";
@@ -122,5 +124,71 @@ describe("recurringSchema", () => {
       expect(budget.data.alert80).toBe(true);
       expect(budget.data.alert100).toBe(true);
     }
+  });
+});
+
+describe("debtSchema", () => {
+  const base = {
+    direction: "debo",
+    counterparty: "Bancolombia",
+    principalOriginal: 1000000,
+    currencyOriginal: "COP",
+    startDate: "2026-08-01",
+  };
+
+  it("acepta deuda válida con monedas soportadas, cuotas e intereses opcionales", () => {
+    expect(
+      debtSchema.safeParse({
+        ...base,
+        currencyOriginal: "MXN",
+        interestRate: 1.8,
+        totalInstallments: 12,
+        dueDate: "2026-12-01",
+      }).success
+    ).toBe(true);
+    expect(debtSchema.safeParse({ ...base, affectWallet: true, sourceId: uuid }).success).toBe(true);
+  });
+
+  it("rechaza dueDate anterior a startDate, moneda desconocida y affectWallet sin sourceId", () => {
+    expect(debtSchema.safeParse({ ...base, dueDate: "2026-07-15" }).success).toBe(false);
+    expect(debtSchema.safeParse({ ...base, affectWallet: true }).success).toBe(false);
+    expect(debtSchema.safeParse({ ...base, currencyOriginal: "ZZZ" }).success).toBe(false);
+  });
+});
+
+describe("debtPaymentSchema", () => {
+  const base = {
+    debtId: uuid,
+    principalPortion: 100000,
+    interestPortion: 0,
+    sourceId: uuid,
+    date: "2026-08-15",
+  };
+
+  it("acepta abono a capital, solo a intereses o combinado, y abono histórico sin billetera", () => {
+    expect(debtPaymentSchema.safeParse(base).success).toBe(true);
+    expect(debtPaymentSchema.safeParse({ ...base, principalPortion: 0, interestPortion: 15000 }).success).toBe(true);
+    expect(
+      debtPaymentSchema.safeParse({
+        debtId: uuid,
+        principalPortion: 50000,
+        interestPortion: 0,
+        affectWallet: false,
+        date: "2026-08-15",
+      }).success
+    ).toBe(true);
+  });
+
+  it("rechaza abono con capital e interés ambos en 0 o affectWallet true sin sourceId", () => {
+    expect(debtPaymentSchema.safeParse({ ...base, principalPortion: 0, interestPortion: 0 }).success).toBe(false);
+    expect(
+      debtPaymentSchema.safeParse({
+        debtId: uuid,
+        principalPortion: 50000,
+        interestPortion: 0,
+        affectWallet: true,
+        date: "2026-08-15",
+      }).success
+    ).toBe(false);
   });
 });

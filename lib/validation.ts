@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { SUPPORTED_CURRENCIES } from "./currency";
+
+const supportedCurrencyCodes = SUPPORTED_CURRENCIES.map((c) => c.code);
 
 export const transactionSchema = z.object({
   type: z.enum(["gasto", "ingreso"]),
@@ -74,3 +77,71 @@ export type SourceInput = z.infer<typeof sourceSchema>;
 export type BudgetInput = z.infer<typeof budgetSchema>;
 export type RecurringInput = z.infer<typeof recurringSchema>;
 export type ConfigInput = z.infer<typeof configSchema>;
+
+const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const debtSchema = z
+  .object({
+    direction: z.enum(["debo", "me_deben"]),
+    counterparty: z.string().trim().min(1).max(80),
+    description: z.string().trim().max(200).optional().nullable(),
+    principalOriginal: z.number().positive().max(999_999_999).multipleOf(0.01),
+    currencyOriginal: z.string().refine((c) => supportedCurrencyCodes.includes(c), {
+      message: "Moneda no soportada",
+    }),
+    interestRate: z.number().min(0).max(100).optional().nullable(),
+    totalInstallments: z.number().int().min(1).max(600).optional().nullable(),
+    startDate: isoDateSchema,
+    dueDate: isoDateSchema.optional().nullable(),
+    affectWallet: z.boolean().default(false),
+    sourceId: z.string().uuid().optional().nullable(),
+    categoryId: z.string().uuid().optional().nullable(),
+  })
+  .refine((d) => !d.dueDate || d.dueDate >= d.startDate, {
+    message: "La fecha de vencimiento debe ser igual o posterior a la fecha de inicio",
+    path: ["dueDate"],
+  })
+  .refine((d) => !d.affectWallet || Boolean(d.sourceId), {
+    message: "Selecciona un medio de pago cuando la deuda afecta una billetera",
+    path: ["sourceId"],
+  });
+
+export const debtUpdateSchema = z
+  .object({
+    counterparty: z.string().trim().min(1).max(80),
+    description: z.string().trim().max(200).optional().nullable(),
+    principalOriginal: z.number().positive().max(999_999_999).multipleOf(0.01),
+    interestRate: z.number().min(0).max(100).optional().nullable(),
+    totalInstallments: z.number().int().min(1).max(600).optional().nullable(),
+    startDate: isoDateSchema,
+    dueDate: isoDateSchema.optional().nullable(),
+    status: z.enum(["activa", "pagada", "cancelada"]).optional(),
+  })
+  .refine((d) => !d.dueDate || d.dueDate >= d.startDate, {
+    message: "La fecha de vencimiento debe ser igual o posterior a la fecha de inicio",
+    path: ["dueDate"],
+  });
+
+export const debtPaymentSchema = z
+  .object({
+    debtId: z.string().uuid(),
+    principalPortion: z.number().min(0).max(999_999_999).multipleOf(0.01),
+    interestPortion: z.number().min(0).max(999_999_999).multipleOf(0.01).default(0),
+    affectWallet: z.boolean().default(true),
+    sourceId: z.string().uuid().optional().nullable(),
+    categoryId: z.string().uuid().optional().nullable(),
+    date: isoDateSchema,
+    note: z.string().trim().max(300).optional().nullable(),
+  })
+  .refine((d) => d.principalPortion + d.interestPortion > 0, {
+    message: "El abono debe ser mayor a 0",
+    path: ["principalPortion"],
+  })
+  .refine((d) => !d.affectWallet || Boolean(d.sourceId), {
+    message: "Selecciona un medio de pago para registrar el movimiento en billetera",
+    path: ["sourceId"],
+  });
+
+export type DebtInput = z.infer<typeof debtSchema>;
+export type DebtUpdateInput = z.infer<typeof debtUpdateSchema>;
+export type DebtPaymentInput = z.infer<typeof debtPaymentSchema>;
