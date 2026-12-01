@@ -75,7 +75,7 @@ export function useCreateDebt() {
 export function useUpdateDebt() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: DebtUpdateInput) =>
+    mutationFn: (input: DebtUpdateInput & { id: string }) =>
       request("/api/deudas", { method: "PUT", body: JSON.stringify(input) }),
     onSuccess: (data) => {
       if (data?.queued) {
