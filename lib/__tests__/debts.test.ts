@@ -10,6 +10,7 @@ import {
   type DebtRecord,
 } from "@/lib/debts";
 import type { RateRow } from "@/lib/currency";
+import { convertDebtAmountOrThrow } from "@/lib/debts-sheets";
 
 const TODAY = "2026-08-15";
 
@@ -159,5 +160,14 @@ describe("summarizeDebts, sortDebtsByUrgency y computeNetWorth", () => {
       payableTotal: 800,
       netWorth: -600,
     });
+  });
+});
+
+describe("convertDebtAmountOrThrow", () => {
+  it("lanza error claro si falta la tasa de cambio y convierte cuando existe", () => {
+    expect(() => convertDebtAmountOrThrow(50, "USD", "COP", TODAY, [])).toThrow(/No hay tasa de cambio para USD/);
+    const rates: RateRow[] = [{ baseCurrency: "COP", targetCurrency: "USD", rate: 4000, source: "auto", date: TODAY }];
+    expect(convertDebtAmountOrThrow(50, "USD", "COP", TODAY, rates)).toBe(200000);
+    expect(convertDebtAmountOrThrow(50, "COP", "COP", TODAY, [])).toBe(50);
   });
 });

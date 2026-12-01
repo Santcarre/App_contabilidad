@@ -11,6 +11,7 @@ import type {
   TrendPoint,
   WeekdaySpendingPoint,
 } from "@/lib/reports";
+import type { NetWorthSummary } from "@/lib/debts";
 
 export interface WalletBalanceItem {
   id: string;
@@ -33,6 +34,7 @@ export interface ReportData {
   categoryMonthlyTrend: CategoryTrendData;
   budgetVsActual: BudgetVsActualItem[];
   walletBalances: WalletBalanceItem[];
+  netWorth?: NetWorthSummary;
 }
 
 async function request(path: string): Promise<any> {

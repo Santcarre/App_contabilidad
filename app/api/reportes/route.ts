@@ -19,8 +19,10 @@ import {
   type ReportTransaction,
 } from "@/lib/reports";
 import { computeWallets, type WalletSource, type WalletTransaction } from "@/lib/wallets";
+import { computeDebtSummary, computeNetWorth, type DebtPaymentRecord } from "@/lib/debts";
+import { parseDebtPaymentRows, parseDebtRows } from "@/lib/debts-sheets";
 import { convertAmountToBase, parseStoredRate, type RateRow } from "@/lib/currency";
-import { needsTransferIdHeader } from "@/lib/sheets-migration";
+import { ensureDebtsSheets, needsTransferIdHeader } from "@/lib/sheets-migration";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +64,7 @@ export async function GET(request: NextRequest) {
     const spreadsheetId = await getSpreadsheetId();
     const accessToken = await getAccessToken();
     const sheets = new SheetsClient(accessToken, spreadsheetId);
+    await ensureDebtsSheets(sheets, spreadsheetId);
 
     const batch = await sheets.batchGet([
       "Transacciones!A:N",
@@ -70,6 +73,8 @@ export async function GET(request: NextRequest) {
       "Configuracion!A:C",
       "TasasCambio!A:F",
       "Presupuestos!A:I",
+      "Deudas!A:N",
+      "AbonosDeuda!A:K",
     ]);
 
     const rawTxTable = batch["Transacciones!A:N"] ?? [];
@@ -203,6 +208,20 @@ export async function GET(request: NextRequest) {
       balance: w.balance,
     }));
 
+    const debtRows = parseDebtRows(batch["Deudas!A:N"] ?? []);
+    const paymentRows = parseDebtPaymentRows(batch["AbonosDeuda!A:K"] ?? []);
+    const paymentsByDebt = new Map<string, DebtPaymentRecord[]>();
+    for (const p of paymentRows) {
+      const list = paymentsByDebt.get(p.debtId) ?? [];
+      list.push(p);
+      paymentsByDebt.set(p.debtId, list);
+    }
+    const debtSummaries = debtRows.map(({ rowNumber: _rn, ...d }) =>
+      computeDebtSummary(d, paymentsByDebt.get(d.id) ?? [], currencyBase, rateRows, today)
+    );
+    const walletsTotal = walletBalances.reduce((acc, w) => acc + w.balance, 0);
+    const netWorth = computeNetWorth(walletsTotal, debtSummaries);
+
     return NextResponse.json({
       currencyBase,
       summary,
@@ -215,6 +234,7 @@ export async function GET(request: NextRequest) {
       categoryMonthlyTrend,
       budgetVsActual,
       walletBalances,
+      netWorth,
     });
   } catch (error: any) {
     console.error("GET /api/reportes error:", error);
