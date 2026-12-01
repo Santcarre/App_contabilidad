@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,7 +25,12 @@ import {
 } from "@/hooks/use-budgets";
 import { format, parseISO, startOfWeek, endOfWeek } from "date-fns";
 import { es } from "date-fns/locale";
-import { periodRange } from "@/lib/reports";
+import { periodRange, round2, type BudgetVsActualItem } from "@/lib/reports";
+
+const BudgetVsActualChart = dynamic(
+  () => import("@/components/charts/budget-vs-actual-chart").then((m) => m.BudgetVsActualChart),
+  { ssr: false, loading: () => <div className="h-[220px] w-full animate-pulse rounded-lg bg-muted" /> }
+);
 
 const PERIOD_LABELS: Record<string, string> = { dia: "Día", semana: "Semana", mes: "Mes" };
 const PERIOD_ADJECTIVE: Record<string, string> = { dia: "diarios", semana: "semanales", mes: "mensuales" };
@@ -249,7 +255,36 @@ export default function PresupuestosPage() {
           Error al cargar los presupuestos. Intenta de nuevo.
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="space-y-4">
+          {(budgets ?? []).length >= 1 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Límite vs. gastado</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BudgetVsActualChart
+                  data={(budgets ?? [])
+                    .map((b): BudgetVsActualItem => {
+                      const pct = b.limitAmount > 0 ? round2((b.spent / b.limitAmount) * 100) : 0;
+                      return {
+                        id: b.id,
+                        categoryId: b.categoryId,
+                        categoryName: b.categoryName,
+                        categoryColor: b.categoryColor,
+                        limit: round2(b.limitAmount),
+                        spent: round2(b.spent),
+                        remaining: round2(b.limitAmount - b.spent),
+                        percentage: pct,
+                        status: pct >= 100 ? "exceeded" : pct >= 80 ? "warning" : "ok",
+                      };
+                    })
+                    .sort((a, b) => b.percentage - a.percentage)}
+                  currencyBase={currencyBase}
+                />
+              </CardContent>
+            </Card>
+          )}
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {(budgets ?? []).length === 0 ? (
             <Card className="col-span-full">
               <CardContent className="py-12 text-center">
@@ -323,6 +358,7 @@ export default function PresupuestosPage() {
               );
             })
           )}
+          </div>
         </div>
       )}
     </div>

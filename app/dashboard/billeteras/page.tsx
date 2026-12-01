@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +18,11 @@ import { useBilleteras } from "@/hooks/use-billeteras";
 import { useCreateTransaction, useTransfer } from "@/hooks/use-transactions";
 import { MoneyInput, parseMoneyInput } from "@/components/ui/money-input";
 import type { Wallet, WalletTransaction } from "@/lib/wallets";
+
+const WalletDistributionChart = dynamic(
+  () => import("@/components/charts/wallet-distribution-chart").then((m) => m.WalletDistributionChart),
+  { ssr: false, loading: () => <div className="h-[200px] w-full animate-pulse rounded-lg bg-muted" /> }
+);
 
 function SkeletonCard() {
   return <div className="h-44 animate-pulse rounded-xl bg-muted" />;
@@ -470,6 +477,27 @@ export default function BilleterasPage() {
           </p>
         </div>
       </div>
+
+      {!isLoading && wallets.length >= 2 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Distribución por billetera</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <WalletDistributionChart
+              wallets={wallets.map((w) => ({
+                id: w.id,
+                name: w.name,
+                type: w.type,
+                icon: w.icon,
+                color: w.color,
+                balance: w.balance,
+              }))}
+              currencyBase={currency}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
