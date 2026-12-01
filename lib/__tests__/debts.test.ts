@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   computeDebtSummary,
   computeDueStatus,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/debts";
 import type { RateRow } from "@/lib/currency";
 import { convertDebtAmountOrThrow } from "@/lib/debts-sheets";
+import { invalidateDebtQueries } from "@/hooks/use-debts";
 
 const TODAY = "2026-08-15";
 
@@ -169,5 +170,16 @@ describe("convertDebtAmountOrThrow", () => {
     const rates: RateRow[] = [{ baseCurrency: "COP", targetCurrency: "USD", rate: 4000, source: "auto", date: TODAY }];
     expect(convertDebtAmountOrThrow(50, "USD", "COP", TODAY, rates)).toBe(200000);
     expect(convertDebtAmountOrThrow(50, "COP", "COP", TODAY, [])).toBe(50);
+  });
+});
+
+describe("invalidateDebtQueries", () => {
+  it("invalida debts, transactions, billeteras y reports al mutar deudas o abonos", () => {
+    const invalidateQueries = vi.fn();
+    invalidateDebtQueries({ invalidateQueries });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["debts"] });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["transactions"] });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["billeteras"] });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["reports"] });
   });
 });
