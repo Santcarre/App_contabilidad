@@ -2,18 +2,32 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSpreadsheetId, getAccessToken } from "@/lib/get-spreadsheet-id";
 import { SheetsClient } from "@/lib/google-sheets";
 import {
+  buildBudgetVsActual,
   buildCategoryBreakdown,
+  buildCategoryMonthlyTrend,
   buildDailyBalance,
   buildFullTrend,
+  buildSavingsRateTrend,
   buildSourceBreakdown,
+  buildWeekdaySpending,
+  excludeTransfers,
   summarizeWithPrev,
   summarizeWithPrevPeriod,
+  type BudgetPeriod,
   type Period,
+  type RawBudgetRow,
   type ReportTransaction,
 } from "@/lib/reports";
+import { computeWallets, type WalletSource, type WalletTransaction } from "@/lib/wallets";
 import { convertAmountToBase, parseStoredRate, type RateRow } from "@/lib/currency";
+import { ensureTransaccionesTransferId } from "@/lib/sheets-migration";
 
 export const dynamic = "force-dynamic";
+
+function serverToday(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
 
 function getConfigFromRows(res: any[][]): Record<string, any> {
   const config: Record<string, any> = {};
@@ -30,14 +44,15 @@ function getConfigFromRows(res: any[][]): Record<string, any> {
 
 export async function GET(request: NextRequest) {
   try {
-    const month = request.nextUrl.searchParams.get("month") ?? new Date().toISOString().slice(0, 7);
+    const month = request.nextUrl.searchParams.get("month") ?? serverToday().slice(0, 7);
     const typeParam = request.nextUrl.searchParams.get("type");
     const type = typeParam === "ingreso" ? "ingreso" : "gasto";
 
     const periodParam = request.nextUrl.searchParams.get("period");
     const period: Period = periodParam === "day" || periodParam === "week" ? periodParam : "month";
+    const todayParam = request.nextUrl.searchParams.get("today");
+    const today = todayParam && /^\d{4}-\d{2}-\d{2}$/.test(todayParam) ? todayParam : serverToday();
     const dateParam = request.nextUrl.searchParams.get("date");
-    const today = new Date().toISOString().slice(0, 10);
     const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
 
     if (!/^\d{4}-\d{2}$/.test(month)) {
@@ -47,13 +62,15 @@ export async function GET(request: NextRequest) {
     const spreadsheetId = await getSpreadsheetId();
     const accessToken = await getAccessToken();
     const sheets = new SheetsClient(accessToken, spreadsheetId);
+    await ensureTransaccionesTransferId(sheets);
 
     const batch = await sheets.batchGet([
-      "Transacciones!A:M",
+      "Transacciones!A:N",
       "Categorias!A:H",
       "Fuentes!A:H",
       "Configuracion!A:C",
       "TasasCambio!A:F",
+      "Presupuestos!A:I",
     ]);
 
     const config = getConfigFromRows(batch["Configuracion!A:C"] ?? []);
@@ -71,33 +88,54 @@ export async function GET(request: NextRequest) {
         fetchedAt: r[5],
       }));
 
-    const txRows = (batch["Transacciones!A:M"] ?? []).slice(1).filter((r) => r[0]);
+    const txRows = (batch["Transacciones!A:N"] ?? []).slice(1).filter((r) => r[0]);
     const catRows = batch["Categorias!A:H"] ?? [];
     const srcRows = batch["Fuentes!A:H"] ?? [];
+    const budgetRows = batch["Presupuestos!A:I"] ?? [];
 
     const categories = new Map<string, { name: string; color: string }>();
     for (const r of catRows.slice(1)) {
       if (r[0]) categories.set(r[0], { name: r[1], color: r[4] ?? "#64748b" });
     }
-    const sources = new Map<string, { name: string; color: string }>();
+
+    const sourcesMap = new Map<string, { name: string; color: string }>();
+    const walletSources: WalletSource[] = [];
     for (const r of srcRows.slice(1)) {
-      if (r[0]) sources.set(r[0], { name: r[1], color: r[4] ?? "#64748b" });
+      if (!r[0]) continue;
+      sourcesMap.set(r[0], { name: r[1], color: r[4] ?? "#64748b" });
+      walletSources.push({
+        id: r[0],
+        name: r[1],
+        type: r[2],
+        icon: r[3],
+        color: r[4] ?? "#64748b",
+        initialBalance: parseFloat(r[5]) || 0,
+        active: r[6] === "TRUE",
+      });
     }
 
-    const transactions: ReportTransaction[] = txRows.map((row) => {
+    const allTransactions: ReportTransaction[] = [];
+    const walletTransactions: WalletTransaction[] = [];
+
+    for (const row of txRows) {
       const categoryId = row[6];
       const sourceId = row[7];
       const cat = categories.get(categoryId);
-      const src = sources.get(sourceId);
+      const src = sourcesMap.get(sourceId);
       const txBase = row[5] || "COP";
-      const txDate = row[8] || new Date().toISOString().split("T")[0];
-      return {
+      const txDate = row[8] || today;
+      const txType: "gasto" | "ingreso" = row[1] === "ingreso" ? "ingreso" : "gasto";
+      const amountOriginal = parseFloat(row[2]) || 0;
+      const currencyOriginal = row[3] || "COP";
+      const transferId = row[13] || undefined;
+
+      allTransactions.push({
         id: row[0],
-        type: row[1] as "gasto" | "ingreso",
+        type: txType,
         amountBase: convertAmountToBase(parseFloat(row[4]) || 0, txBase, currencyBase, txDate, rateRows),
-        amountOriginal: parseFloat(row[2]) || 0,
-        currencyOriginal: row[3] || "COP",
-        date: row[8],
+        amountOriginal,
+        currencyOriginal,
+        date: txDate,
         categoryId,
         categoryName: cat?.name ?? "Sin categoría",
         categoryColor: cat?.color ?? "#64748b",
@@ -105,15 +143,61 @@ export async function GET(request: NextRequest) {
         sourceName: src?.name ?? "Sin fuente",
         sourceColor: src?.color,
         note: row[9] || undefined,
-      };
-    });
+        transferId,
+      });
+
+      if (sourceId) {
+        walletTransactions.push({
+          id: row[0],
+          type: txType,
+          amountOriginal,
+          currencyOriginal,
+          amountBase: 0,
+          date: txDate,
+          sourceId,
+          categoryName: cat?.name,
+          note: row[9] || undefined,
+          transferId,
+        });
+      }
+    }
+
+    const rawBudgets: RawBudgetRow[] = budgetRows
+      .slice(1)
+      .filter((r) => r[0])
+      .map((r) => ({
+        id: r[0],
+        categoryId: r[1],
+        limitAmount: parseFloat(r[2]) || 0,
+        periodKey: r[3] || "",
+        currencyBase: r[7] || "COP",
+        periodo: ((r[8] as BudgetPeriod) || "mes"),
+      }));
+
+    // Excluir transferencias entre billeteras de ingresos/gastos/ahorro/desgloses,
+    // manteniéndolas en computeWallets para reflejar el saldo real por billetera.
+    const reportTransactions = excludeTransfers(allTransactions);
 
     const summary =
-      period === "month" ? summarizeWithPrev(transactions, month) : summarizeWithPrevPeriod(transactions, period, date);
-    const trend = buildFullTrend(transactions, month);
-    const categoryBreakdown = buildCategoryBreakdown(transactions, month, type);
-    const sourceBreakdown = buildSourceBreakdown(transactions, month, "gasto");
-    const dailyBalance = buildDailyBalance(transactions, month);
+      period === "month"
+        ? summarizeWithPrev(reportTransactions, month)
+        : summarizeWithPrevPeriod(reportTransactions, period, date);
+    const trend = buildFullTrend(reportTransactions, month);
+    const categoryBreakdown = buildCategoryBreakdown(reportTransactions, month, type);
+    const sourceBreakdown = buildSourceBreakdown(reportTransactions, month, "gasto");
+    const dailyBalance = buildDailyBalance(reportTransactions, month);
+    const savingsRateTrend = buildSavingsRateTrend(trend);
+    const weekdaySpending = buildWeekdaySpending(reportTransactions, month);
+    const categoryMonthlyTrend = buildCategoryMonthlyTrend(reportTransactions, month, type);
+    const budgetVsActual = buildBudgetVsActual(rawBudgets, reportTransactions, categories, month, currencyBase, rateRows);
+    const walletBalances = computeWallets(walletSources, walletTransactions, currencyBase, rateRows, today).map((w) => ({
+      id: w.id,
+      name: w.name,
+      type: w.type,
+      icon: w.icon,
+      color: w.color,
+      balance: w.balance,
+    }));
 
     return NextResponse.json({
       currencyBase,
@@ -122,6 +206,11 @@ export async function GET(request: NextRequest) {
       categoryBreakdown,
       sourceBreakdown,
       dailyBalance,
+      savingsRateTrend,
+      weekdaySpending,
+      categoryMonthlyTrend,
+      budgetVsActual,
+      walletBalances,
     });
   } catch (error: any) {
     console.error("GET /api/reportes error:", error);

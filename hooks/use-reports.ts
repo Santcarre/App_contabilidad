@@ -1,7 +1,25 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { MonthSummary, TrendPoint, BreakdownItem, DailyPoint } from "@/lib/reports";
+import type {
+  BreakdownItem,
+  BudgetVsActualItem,
+  CategoryTrendData,
+  DailyPoint,
+  MonthSummary,
+  SavingsRatePoint,
+  TrendPoint,
+  WeekdaySpendingPoint,
+} from "@/lib/reports";
+
+export interface WalletBalanceItem {
+  id: string;
+  name: string;
+  type: string;
+  icon: string;
+  color: string;
+  balance: number;
+}
 
 export interface ReportData {
   currencyBase: string;
@@ -10,6 +28,11 @@ export interface ReportData {
   categoryBreakdown: BreakdownItem[];
   sourceBreakdown: BreakdownItem[];
   dailyBalance: DailyPoint[];
+  savingsRateTrend: SavingsRatePoint[];
+  weekdaySpending: WeekdaySpendingPoint[];
+  categoryMonthlyTrend: CategoryTrendData;
+  budgetVsActual: BudgetVsActualItem[];
+  walletBalances: WalletBalanceItem[];
 }
 
 async function request(path: string): Promise<any> {
@@ -30,11 +53,12 @@ export function useReport(
   period: "day" | "week" | "month" = "month",
   date?: string
 ) {
-  const dateParam = period === "month" ? month : date ?? localToday();
+  const today = localToday();
+  const dateParam = period === "month" ? month : date ?? today;
   return useQuery({
-    queryKey: ["reports", period, dateParam, type],
+    queryKey: ["reports", period, dateParam, type, today],
     queryFn: async () => {
-      const params = new URLSearchParams({ month, type, period });
+      const params = new URLSearchParams({ month, type, period, today });
       if (period !== "month") params.set("date", dateParam);
       const data = await request(`/api/reportes?${params.toString()}`);
       return data as ReportData;
