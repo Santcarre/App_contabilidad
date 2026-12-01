@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   convert,
   convertAmountToBase,
+  formatCompactCurrency,
   formatCurrency,
   formatMoneyDisplay,
   getCopRates,
@@ -268,5 +269,34 @@ describe("getCurrencyInfo", () => {
     const info = getCurrencyInfo("ZZZ");
     expect(info.code).toBe("ZZZ");
     expect(info.locale).toBe("es-CO");
+  });
+});
+
+describe("formatCompactCurrency", () => {
+  it("formatea millones y miles en COP de forma compacta", () => {
+    const million = formatCompactCurrency(1_500_000, "COP");
+    const thousand = formatCompactCurrency(45_000, "COP");
+    expect(million).toMatch(/1[,.]5/);
+    expect(million.length).toBeLessThan(12);
+    expect(thousand).toMatch(/45/);
+    expect(thousand.length).toBeLessThan(10);
+  });
+
+  it("preserva signo negativo en montos grandes", () => {
+    const neg = formatCompactCurrency(-12_500_000, "COP");
+    expect(neg).toContain("-");
+    expect(neg).toMatch(/12[,.]5/);
+  });
+
+  it("maneja 0 y valores no finitos (NaN, Infinity) de forma segura", () => {
+    expect(formatCompactCurrency(0, "COP")).toMatch(/0/);
+    expect(formatCompactCurrency(Number.NaN, "COP")).not.toContain("NaN");
+    expect(formatCompactCurrency(Number.POSITIVE_INFINITY, "USD")).not.toContain("Infinity");
+  });
+
+  it("soporta USD, EUR y monedas desconocidas sin lanzar", () => {
+    expect(formatCompactCurrency(2500, "USD")).toMatch(/\$2\.5K/i);
+    expect(formatCompactCurrency(1200, "EUR")).toContain("€");
+    expect(formatCompactCurrency(500, "XYZ")).toContain("XYZ");
   });
 });

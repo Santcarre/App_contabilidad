@@ -170,6 +170,26 @@ export function formatCurrency(amount: number, currency: string, locale?: string
   }
 }
 
+export function formatCompactCurrency(amount: number, currency: string, locale?: string): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const info = getCurrencyInfo(currency);
+  const loc = locale ?? info.locale;
+  try {
+    return new Intl.NumberFormat(loc, {
+      style: "currency",
+      currency: info.code,
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(safe);
+  } catch {
+    const sign = safe < 0 ? "-" : "";
+    const abs = Math.abs(safe);
+    if (abs >= 1_000_000) return `${sign}${info.code} ${(abs / 1_000_000).toFixed(1)}M`;
+    if (abs >= 1_000) return `${sign}${info.code} ${(abs / 1_000).toFixed(1)}k`;
+    return `${sign}${info.code} ${abs.toFixed(0)}`;
+  }
+}
+
 export function formatMoneyDisplay(raw: string): string {
   if (!raw) return "";
   const normalized = raw.replace(/\./g, "").replace(",", ".");

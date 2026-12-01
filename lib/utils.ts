@@ -5,7 +5,7 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export { formatCurrency } from "./currency";
+export { formatCompactCurrency, formatCurrency } from "./currency";
 
 export function generateId(): string {
   return crypto.randomUUID();
