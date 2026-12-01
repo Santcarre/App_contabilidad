@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { needsTransferIdHeader } from "@/lib/sheets-migration";
+import { invalidateBudgetQueries } from "@/hooks/use-budgets";
 import {
   budgetPeriodKey,
   budgetPeriodRange,
@@ -266,5 +268,24 @@ describe("buildBudgetVsActual", () => {
     );
     expect(Number.isFinite(res[0].percentage)).toBe(true);
     expect(res[0].percentage).toBe(0);
+  });
+});
+
+describe("needsTransferIdHeader", () => {
+  it("detecta cuando falta el encabezado TransferId en columna N sin lectura extra", () => {
+    expect(needsTransferIdHeader([["id", "type", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"]])).toBe(true);
+    expect(
+      needsTransferIdHeader([["id", "type", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "TransferId"]])
+    ).toBe(false);
+    expect(needsTransferIdHeader([])).toBe(false);
+  });
+});
+
+describe("invalidateBudgetQueries", () => {
+  it("invalida tanto budgets como reports al mutar un presupuesto", () => {
+    const invalidateQueries = vi.fn();
+    invalidateBudgetQueries({ invalidateQueries });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["budgets"] });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["reports"] });
   });
 });

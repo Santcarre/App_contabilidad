@@ -58,6 +58,11 @@ export function useBudgetCategories() {
   });
 }
 
+export function invalidateBudgetQueries(qc: { invalidateQueries: (opts: { queryKey: string[] }) => unknown }) {
+  qc.invalidateQueries({ queryKey: ["budgets"] });
+  qc.invalidateQueries({ queryKey: ["reports"] });
+}
+
 export function useCreateBudget() {
   const qc = useQueryClient();
   return useMutation({
@@ -66,7 +71,7 @@ export function useCreateBudget() {
     onSuccess: (data) => {
       if (data?.queued) { toast.info("Sin conexión: se guardó para sincronizar cuando vuelvas a estar en línea"); return; }
       toast.success("Presupuesto creado");
-      qc.invalidateQueries({ queryKey: ["budgets"] });
+      invalidateBudgetQueries(qc);
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -80,7 +85,7 @@ export function useUpdateBudget() {
     onSuccess: (data) => {
       if (data?.queued) { toast.info("Sin conexión: se guardó para sincronizar cuando vuelvas a estar en línea"); return; }
       toast.success("Presupuesto actualizado");
-      qc.invalidateQueries({ queryKey: ["budgets"] });
+      invalidateBudgetQueries(qc);
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -93,7 +98,7 @@ export function useDeleteBudget() {
     onSuccess: (data) => {
       if (data?.queued) { toast.info("Sin conexión: se guardó para sincronizar cuando vuelvas a estar en línea"); return; }
       toast.success("Presupuesto eliminado");
-      qc.invalidateQueries({ queryKey: ["budgets"] });
+      invalidateBudgetQueries(qc);
     },
     onError: (error: Error) => toast.error(error.message),
   });

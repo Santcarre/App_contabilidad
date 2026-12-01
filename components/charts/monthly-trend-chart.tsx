@@ -15,7 +15,7 @@ import {
 } from "recharts";
 import { formatCompactCurrency, formatCurrency } from "@/lib/currency";
 import type { TrendPoint } from "@/lib/reports";
-import { getWindowSize, getWindowStartIndex, getYAxisWidth } from "./chart-helpers";
+import { getBrushChartKey, getWindowSize, getWindowStartIndex, getYAxisWidth } from "./chart-helpers";
 import { CHART_MARGIN, ChartLegend, ChartTooltipFrame, useChartContainer } from "./chart-primitives";
 
 const SERIES_META = [
@@ -50,7 +50,7 @@ export function MonthlyTrendChart({
   return (
     <div ref={ref} className="w-full min-w-0">
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={trend} margin={CHART_MARGIN}>
+        <BarChart key={getBrushChartKey(trend.length, tier)} data={trend} margin={CHART_MARGIN}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.6} />
           <XAxis
             dataKey="month"

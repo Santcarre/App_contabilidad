@@ -20,7 +20,7 @@ import {
 } from "@/lib/reports";
 import { computeWallets, type WalletSource, type WalletTransaction } from "@/lib/wallets";
 import { convertAmountToBase, parseStoredRate, type RateRow } from "@/lib/currency";
-import { ensureTransaccionesTransferId } from "@/lib/sheets-migration";
+import { needsTransferIdHeader } from "@/lib/sheets-migration";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +62,6 @@ export async function GET(request: NextRequest) {
     const spreadsheetId = await getSpreadsheetId();
     const accessToken = await getAccessToken();
     const sheets = new SheetsClient(accessToken, spreadsheetId);
-    await ensureTransaccionesTransferId(sheets);
 
     const batch = await sheets.batchGet([
       "Transacciones!A:N",
@@ -72,6 +71,11 @@ export async function GET(request: NextRequest) {
       "TasasCambio!A:F",
       "Presupuestos!A:I",
     ]);
+
+    const rawTxTable = batch["Transacciones!A:N"] ?? [];
+    if (needsTransferIdHeader(rawTxTable)) {
+      await sheets.update("Transacciones!N1", [["TransferId"]]).catch(() => {});
+    }
 
     const config = getConfigFromRows(batch["Configuracion!A:C"] ?? []);
     const currencyBase = config.currencyBase || "COP";

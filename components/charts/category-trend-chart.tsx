@@ -16,7 +16,7 @@ import {
 import { formatCompactCurrency, formatCurrency } from "@/lib/currency";
 import { getColorValue } from "@/lib/color-map";
 import type { CategoryTrendData } from "@/lib/reports";
-import { getWindowSize, getWindowStartIndex, getYAxisWidth } from "./chart-helpers";
+import { getBrushChartKey, getWindowSize, getWindowStartIndex, getYAxisWidth } from "./chart-helpers";
 import { CHART_MARGIN, ChartLegend, ChartTooltipFrame, useChartContainer } from "./chart-primitives";
 
 export function CategoryTrendChart({
@@ -53,7 +53,7 @@ export function CategoryTrendChart({
   return (
     <div ref={ref} className="w-full min-w-0">
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data.points} margin={CHART_MARGIN}>
+        <BarChart key={getBrushChartKey(data.points.length, tier)} data={data.points} margin={CHART_MARGIN}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.6} />
           <XAxis
             dataKey="month"

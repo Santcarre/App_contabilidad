@@ -21,6 +21,10 @@ export function getWindowStartIndex(length: number, tier: ChartTier): number {
   return Math.max(0, length - windowSize);
 }
 
+export function getBrushChartKey(length: number, tier: ChartTier): "brush" | "full" {
+  return length > getWindowSize(tier) ? "brush" : "full";
+}
+
 export function truncateLabel(text: string, maxChars: number): string {
   if (maxChars <= 1 || text.length <= maxChars) return text;
   return `${text.slice(0, maxChars - 1)}…`;

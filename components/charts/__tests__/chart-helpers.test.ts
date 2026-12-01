@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeDonutRadii,
   computeWalletShares,
+  getBrushChartKey,
   getChartTier,
   getWindowStartIndex,
   getYAxisWidth,
@@ -53,5 +54,15 @@ describe("computeWalletShares", () => {
       { id: "tc", balance: -450 },
     ]);
     expect(shares).toEqual({ a: 60, b: 40, tc: null });
+  });
+});
+
+describe("getBrushChartKey", () => {
+  it("cambia la clave cuando un dataset de 7-12 meses cruza entre compact (con Brush) y medium/wide (sin Brush)", () => {
+    expect(getBrushChartKey(10, "compact")).toBe("brush");
+    expect(getBrushChartKey(10, "medium")).toBe("full");
+    expect(getBrushChartKey(10, "wide")).toBe("full");
+    expect(getBrushChartKey(15, "wide")).toBe("brush");
+    expect(getBrushChartKey(4, "compact")).toBe("full");
   });
 });

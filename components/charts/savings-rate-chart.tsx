@@ -15,7 +15,7 @@ import {
 } from "recharts";
 import { formatCurrency } from "@/lib/currency";
 import type { SavingsRatePoint } from "@/lib/reports";
-import { getWindowSize, getWindowStartIndex } from "./chart-helpers";
+import { getBrushChartKey, getWindowSize, getWindowStartIndex } from "./chart-helpers";
 import { CHART_MARGIN, ChartTooltipFrame, useChartContainer } from "./chart-primitives";
 
 export function SavingsRateChart({
@@ -34,7 +34,7 @@ export function SavingsRateChart({
   return (
     <div ref={ref} className="w-full min-w-0">
       <ResponsiveContainer width="100%" height={height}>
-        <AreaChart data={data} margin={CHART_MARGIN}>
+        <AreaChart key={getBrushChartKey(data.length, tier)} data={data} margin={CHART_MARGIN}>
           <defs>
             <linearGradient id="colorSavingsRate" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
