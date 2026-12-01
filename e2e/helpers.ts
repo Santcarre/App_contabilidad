@@ -92,6 +92,12 @@ const REPORTE = {
     { id: "22222222-2222-4222-8222-222222222222", name: "Bancolombia", type: "banco", icon: "building-2", color: "blue-500", balance: 2500000 },
     { id: "22222222-2222-4222-8222-222222222223", name: "Tarjeta Crédito", type: "tarjeta", icon: "credit-card", color: "rose-500", balance: -450000 },
   ],
+  netWorth: {
+    walletsTotal: 3100000,
+    receivableTotal: 400000,
+    payableTotal: 900000,
+    netWorth: 2600000,
+  },
 };
 
 export async function expectChartsWithoutClipping(page: Page) {
@@ -231,6 +237,101 @@ export function mockApi(page: Page) {
     }
     if (path === "/api/recurrentes") return json({ recurrents: [] });
     if (path === "/api/presupuestos") return json({ budgets: [] });
+    if (path === "/api/deudas") {
+      if (method === "POST") return json({ success: true, id: "33333333-3333-4333-8333-333333333399" });
+      if (method === "PUT") return json({ success: true });
+      if (method === "DELETE") return json({ success: true });
+      return json({
+        currencyBase: "COP",
+        today: "2026-08-15",
+        summary: {
+          totalPayable: 900000,
+          totalReceivable: 400000,
+          netDebts: -500000,
+          activeCount: 2,
+          overdueCount: 0,
+          dueSoonCount: 1,
+        },
+        debts: [
+          {
+            id: "33333333-3333-4333-8333-333333333301",
+            direction: "debo",
+            counterparty: "Bancolombia",
+            description: "Préstamo moto",
+            principalOriginal: 1000000,
+            currencyOriginal: "COP",
+            interestRate: 2,
+            totalInstallments: 10,
+            startDate: "2026-01-01",
+            dueDate: "2026-08-20",
+            status: "activa",
+            createdAt: "2026-01-01T10:00:00Z",
+            updatedAt: "2026-08-01T10:00:00Z",
+            paidPrincipal: 100000,
+            paidInterest: 20000,
+            remainingPrincipal: 900000,
+            principalBase: 1000000,
+            paidPrincipalBase: 100000,
+            paidInterestBase: 20000,
+            remainingBase: 900000,
+            progressPct: 10,
+            paidInstallments: 1,
+            dueStatus: "proxima",
+            daysUntilDue: 5,
+          },
+          {
+            id: "33333333-3333-4333-8333-333333333302",
+            direction: "me_deben",
+            counterparty: "María López",
+            description: "Préstamo viaje",
+            principalOriginal: 400000,
+            currencyOriginal: "COP",
+            interestRate: null,
+            totalInstallments: null,
+            startDate: "2026-07-01",
+            dueDate: "2026-09-30",
+            status: "activa",
+            createdAt: "2026-07-01T10:00:00Z",
+            updatedAt: "2026-07-01T10:00:00Z",
+            paidPrincipal: 0,
+            paidInterest: 0,
+            remainingPrincipal: 400000,
+            principalBase: 400000,
+            paidPrincipalBase: 0,
+            paidInterestBase: 0,
+            remainingBase: 400000,
+            progressPct: 0,
+            paidInstallments: 0,
+            dueStatus: "al_dia",
+            daysUntilDue: 46,
+          },
+        ],
+        payments: [
+          {
+            id: "44444444-4444-4444-8444-444444444401",
+            debtId: "33333333-3333-4333-8333-333333333301",
+            debtCounterparty: "Bancolombia",
+            debtDirection: "debo",
+            amountOriginal: 120000,
+            principalPortion: 100000,
+            interestPortion: 20000,
+            currencyOriginal: "COP",
+            amountBase: 120000,
+            date: "2026-08-01",
+            sourceId: FUENTES[0].id,
+            sourceName: "Efectivo",
+            sourceIcon: FUENTES[0].icon,
+            sourceColor: FUENTES[0].color,
+            note: "Cuota 1",
+            createdAt: "2026-08-01T10:00:00Z",
+          },
+        ],
+      });
+    }
+    if (path === "/api/deudas/abonos") {
+      if (method === "POST") return json({ success: true, id: "44444444-4444-4444-8444-444444444499", debtStatus: "activa" });
+      if (method === "DELETE") return json({ success: true });
+    }
     if (path === "/api/exchange-rates") return json({ rates: [], baseCurrency: "COP", currencies: ["COP", "USD", "EUR"] });
 
     // Ruta no cubierta: 404 en vez de {} silencioso — un typo en un endpoint

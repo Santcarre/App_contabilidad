@@ -124,13 +124,30 @@ test("reportes: las 5 pestañas renderizan todas las gráficas sin recortes en m
   }
 });
 
-test("billeteras: gráfica de distribución sin recortes en móvil (390px)", async ({ page }) => {
-  await loginAs(page);
-  await mockApi(page);
-  await page.goto("/dashboard/billeteras");
-  await expect(page.getByText("Distribución por billetera")).toBeVisible();
-  await expectChartsWithoutClipping(page);
-});
+  test("billeteras: gráfica de distribución sin recortes en móvil (390px)", async ({ page }) => {
+    await loginAs(page);
+    await mockApi(page);
+    await page.goto("/dashboard/billeteras");
+    await expect(page.getByText("Distribución por billetera")).toBeVisible();
+    await expectChartsWithoutClipping(page);
+  });
+
+  test("deudas: sus 3 pestañas (incluida Abonos-Deuda) cargan sin overflow en móvil (390px)", async ({ page }) => {
+    await loginAs(page);
+    await mockApi(page);
+    await page.goto("/dashboard/deudas");
+    await expect(page.getByText("Bancolombia")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole("tab", { name: "Por cobrar" }).tap();
+    await expect(page.getByText("María López")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole("tab", { name: "Abonos-Deuda" }).tap();
+    await expect(mobileList(page).getByText("Bancolombia")).toBeVisible();
+    await expect(page.locator("table")).toBeHidden();
+    await expectNoHorizontalOverflow(page);
+  });
 
 test.describe("tablet (768x1024)", () => {
   test("reportes y billeteras sin recortes ni overflow en tablet", async ({ page }) => {
@@ -148,5 +165,17 @@ test.describe("tablet (768x1024)", () => {
     await page.goto("/dashboard/billeteras");
     await expect(page.getByText("Distribución por billetera")).toBeVisible();
     await expectChartsWithoutClipping(page);
+
+    await page.goto("/dashboard/deudas");
+    await expect(page.getByText("Bancolombia")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole("tab", { name: "Por cobrar" }).click();
+    await expect(page.getByText("María López")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole("tab", { name: "Abonos-Deuda" }).click();
+    await expect(page.getByText("Cuota 1").first()).toBeVisible();
+    await expectNoHorizontalOverflow(page);
   });
 });
