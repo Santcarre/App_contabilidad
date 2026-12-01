@@ -1,4 +1,4 @@
-import { Page } from "@playwright/test";
+import { expect, Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { E2E_SECRET } from "../playwright.config";
 
@@ -49,6 +49,8 @@ const REPORTE = {
   ],
   categoryBreakdown: [
     { id: "11111111-1111-4111-8111-111111111111", name: "Mercado", color: "emerald-500", total: 800000, count: 4, percentage: 67 },
+    { id: "11111111-1111-4111-8111-111111111113", name: "Transporte", color: "blue-500", total: 360000, count: 3, percentage: 30 },
+    { id: "11111111-1111-4111-8111-111111111114", name: "Café", color: "amber-500", total: 40000, count: 2, percentage: 3 },
   ],
   sourceBreakdown: [
     { id: "22222222-2222-4222-8222-222222222221", name: "Efectivo", color: "amber-500", total: 1200000, count: 6, percentage: 100 },
@@ -57,7 +59,90 @@ const REPORTE = {
     { date: "2026-08-01", balance: 500000 },
     { date: "2026-08-02", balance: 1300000 },
   ],
+  savingsRateTrend: [
+    { month: "2026-07", income: 2000000, expense: 1100000, saved: 900000, savingsRate: 45 },
+    { month: "2026-08", income: 2500000, expense: 1200000, saved: 1300000, savingsRate: 52 },
+  ],
+  weekdaySpending: [
+    { dayIndex: 0, label: "Lun", total: 200000, count: 2, average: 100000 },
+    { dayIndex: 1, label: "Mar", total: 150000, count: 1, average: 150000 },
+    { dayIndex: 2, label: "Mié", total: 100000, count: 1, average: 100000 },
+    { dayIndex: 3, label: "Jue", total: 120000, count: 1, average: 120000 },
+    { dayIndex: 4, label: "Vie", total: 380000, count: 3, average: 126666.67 },
+    { dayIndex: 5, label: "Sáb", total: 200000, count: 2, average: 100000 },
+    { dayIndex: 6, label: "Dom", total: 50000, count: 1, average: 50000 },
+  ],
+  categoryMonthlyTrend: {
+    series: [
+      { id: "11111111-1111-4111-8111-111111111111", name: "Mercado", color: "emerald-500" },
+      { id: "11111111-1111-4111-8111-111111111113", name: "Transporte", color: "blue-500" },
+    ],
+    points: [
+      { month: "2026-07", "11111111-1111-4111-8111-111111111111": 700000, "11111111-1111-4111-8111-111111111113": 400000 },
+      { month: "2026-08", "11111111-1111-4111-8111-111111111111": 800000, "11111111-1111-4111-8111-111111111113": 360000 },
+    ],
+  },
+  budgetVsActual: [
+    { id: "b1", categoryId: "11111111-1111-4111-8111-111111111111", categoryName: "Mercado", categoryColor: "emerald-500", limit: 700000, spent: 800000, remaining: -100000, percentage: 114.29, status: "exceeded" },
+    { id: "b2", categoryId: "11111111-1111-4111-8111-111111111113", categoryName: "Transporte", categoryColor: "blue-500", limit: 400000, spent: 360000, remaining: 40000, percentage: 90, status: "warning" },
+    { id: "b3", categoryId: "11111111-1111-4111-8111-111111111114", categoryName: "Café", categoryColor: "amber-500", limit: 100000, spent: 40000, remaining: 60000, percentage: 40, status: "ok" },
+  ],
+  walletBalances: [
+    { id: "22222222-2222-4222-8222-222222222221", name: "Efectivo", type: "efectivo", icon: "wallet", color: "amber-500", balance: 1050000 },
+    { id: "22222222-2222-4222-8222-222222222222", name: "Bancolombia", type: "banco", icon: "building-2", color: "blue-500", balance: 2500000 },
+    { id: "22222222-2222-4222-8222-222222222223", name: "Tarjeta Crédito", type: "tarjeta", icon: "credit-card", color: "rose-500", balance: -450000 },
+  ],
 };
+
+export async function expectChartsWithoutClipping(page: Page) {
+  await page.waitForFunction(() => {
+    const svgs = Array.from(document.querySelectorAll("svg"));
+    return svgs.some((s) => {
+      const r = s.getBoundingClientRect();
+      return r.width > 100 && r.height > 100;
+    });
+  }, { timeout: 10_000 });
+  await page.waitForTimeout(200);
+
+  const result = await page.evaluate(() => {
+    const overflowX = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    const charts = Array.from(document.querySelectorAll("svg"))
+      .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+      .filter((c) => c.rect.width > 100 && c.rect.height > 100);
+
+    const clipped: Array<{ text: string; chartW: number }> = [];
+    let totalLabels = 0;
+
+    for (const chart of charts) {
+      const labels = Array.from(chart.el.querySelectorAll("text")).filter((t) => {
+        const txt = t.textContent?.trim();
+        if (!txt) return false;
+        const r = t.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+      totalLabels += labels.length;
+      for (const label of labels) {
+        const r = label.getBoundingClientRect();
+        const tol = 2;
+        if (
+          r.left < chart.rect.left - tol ||
+          r.right > chart.rect.right + tol ||
+          r.top < chart.rect.top - tol ||
+          r.bottom > chart.rect.bottom + tol
+        ) {
+          clipped.push({ text: label.textContent?.trim() ?? "", chartW: Math.round(chart.rect.width) });
+        }
+      }
+    }
+
+    return { overflowX, chartCount: charts.length, totalLabels, clipped };
+  });
+
+  expect(result.overflowX, "la página desborda horizontalmente").toBeLessThanOrEqual(0);
+  expect(result.chartCount, "no se renderizó ninguna gráfica SVG").toBeGreaterThan(0);
+  expect(result.totalLabels, "las gráficas no tienen etiquetas de texto visibles").toBeGreaterThan(0);
+  expect(result.clipped, `etiquetas recortadas fuera del SVG: ${JSON.stringify(result.clipped)}`).toEqual([]);
+}
 
 export function mockApi(page: Page) {
   return page.route("**/api/**", async (route) => {

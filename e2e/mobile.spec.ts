@@ -1,5 +1,5 @@
 import { test, expect, devices } from "@playwright/test";
-import { loginAs, mockApi } from "./helpers";
+import { expectChartsWithoutClipping, loginAs, mockApi } from "./helpers";
 
 // Emulación de iPhone 13: viewport 390x844, touch, UA móvil.
 // Force chromium: el device por defecto usa WebKit, que no instalamos.
@@ -112,29 +112,41 @@ test.describe("móvil (viewport iPhone)", () => {
     await expect(dialog).toBeHidden();
   });
 
-test("reportes: los porcentajes del pie caben dentro del gráfico en móvil", async ({ page }) => {
+test("reportes: las 5 pestañas renderizan todas las gráficas sin recortes en móvil (390px)", async ({ page }) => {
+  await loginAs(page);
+  await mockApi(page);
+  await page.goto("/dashboard/reportes");
+  await expectChartsWithoutClipping(page);
+
+  for (const tabName of ["Categorías", "Medio de Pago", "Presupuestos", "Tendencia"]) {
+    await page.getByRole("tab", { name: tabName }).tap();
+    await expectChartsWithoutClipping(page);
+  }
+});
+
+test("billeteras: gráfica de distribución sin recortes en móvil (390px)", async ({ page }) => {
+  await loginAs(page);
+  await mockApi(page);
+  await page.goto("/dashboard/billeteras");
+  await expect(page.getByText("Distribución por billetera")).toBeVisible();
+  await expectChartsWithoutClipping(page);
+});
+
+test.describe("tablet (768x1024)", () => {
+  test("reportes y billeteras sin recortes ni overflow en tablet", async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
     await loginAs(page);
     await mockApi(page);
     await page.goto("/dashboard/reportes");
-    await page.getByRole("tab", { name: "Categorías" }).tap();
-    await page.waitForTimeout(500);
-    const check = async () => {
-      return page.evaluate(() => {
-        const svgs = Array.from(document.querySelectorAll("svg"));
-        const chart = svgs.map((s) => ({ el: s, r: s.getBoundingClientRect() })).filter((x) => x.r.width > 100).sort((a, b) => b.r.width - a.r.width)[0];
-        if (!chart) return { error: "no chart svg" };
-        const svgRect = chart.r;
-        const labels = Array.from(chart.el.querySelectorAll("text")).filter((t) => t.textContent && t.textContent.trim());
-        if (labels.length === 0) return { error: "sin labels" };
-        const overflows = labels.filter((t) => {
-          const r = t.getBoundingClientRect();
-          return r.left < svgRect.left || r.right > svgRect.right || r.top < svgRect.top || r.bottom > svgRect.bottom;
-        }).map((t) => t.textContent);
-        return { nLabels: labels.length, overflows, svgW: Math.round(svgRect.width) };
-      });
-    };
-    const res = await check();
-    expect(res.error).toBeUndefined();
-    expect(res.overflows).toEqual([]);
-    expect(res.nLabels).toBeGreaterThan(0);
+    await expectChartsWithoutClipping(page);
+
+    for (const tabName of ["Categorías", "Medio de Pago", "Presupuestos", "Tendencia"]) {
+      await page.getByRole("tab", { name: tabName }).click();
+      await expectChartsWithoutClipping(page);
+    }
+
+    await page.goto("/dashboard/billeteras");
+    await expect(page.getByText("Distribución por billetera")).toBeVisible();
+    await expectChartsWithoutClipping(page);
   });
+});

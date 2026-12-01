@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loginAs, mockApi } from "./helpers";
+import { expectChartsWithoutClipping, loginAs, mockApi } from "./helpers";
 
 test.describe("flujo principal (login → dashboard → transacción → reportes → logout)", () => {
   test("sin sesión redirige a /auth/login", async ({ page }) => {
@@ -121,17 +121,63 @@ test.describe("flujo principal (login → dashboard → transacción → reporte
     await expect(page.getByText("No hay presupuestos mensuales para este período")).toBeVisible();
   });
 
-  test("reportes: tabs, resumen y desglose", async ({ page }) => {
+  test("reportes: 5 tabs, las 9 gráficas y cero recortes en desktop", async ({ page }) => {
     await loginAs(page);
     await mockApi(page);
     await page.goto("/dashboard/reportes");
     await expect(page.getByText(/1\.300\.000/).first()).toBeVisible();
+    await expect(page.getByText("Evolución mensual")).toBeVisible();
+    await expect(page.getByText("Tasa de ahorro mensual")).toBeVisible();
+    await expectChartsWithoutClipping(page);
+
     await page.getByRole("tab", { name: "Categorías" }).click();
     await expect(page.getByText("Desglose por Categoría")).toBeVisible();
+    await expect(page.getByText(/Evolución mensual por categoría/)).toBeVisible();
+    await expectChartsWithoutClipping(page);
+
     await page.getByRole("tab", { name: "Medio de Pago" }).click();
     await expect(page.getByText("Desglose por Medio de Pago (gastos)")).toBeVisible();
+    await expect(page.getByText("Distribución de saldo por billetera")).toBeVisible();
+    await expectChartsWithoutClipping(page);
+
+    await page.getByRole("tab", { name: "Presupuestos" }).click();
+    await expect(page.getByText("Presupuesto vs. gasto real")).toBeVisible();
+    await expectChartsWithoutClipping(page);
+
     await page.getByRole("tab", { name: "Tendencia" }).click();
     await expect(page.getByText("Balance diario acumulado del mes")).toBeVisible();
+    await expect(page.getByText("Gasto por día de la semana")).toBeVisible();
+    await expectChartsWithoutClipping(page);
+  });
+
+  test("presupuestos: muestra gráfica Límite vs. gastado cuando hay presupuestos", async ({ page }) => {
+    await loginAs(page);
+    await mockApi(page);
+    await page.route("**/api/presupuestos**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          budgets: [
+            {
+              id: "b1",
+              categoryId: "11111111-1111-4111-8111-111111111111",
+              categoryName: "Mercado",
+              categoryColor: "emerald-500",
+              limitAmount: 700000,
+              spent: 600000,
+              periodo: "mes",
+              periodKey: "2026-08",
+              alert80: true,
+              alert100: true,
+            },
+          ],
+        }),
+      })
+    );
+    await page.goto("/dashboard/presupuestos");
+    await expect(page.getByText("Límite vs. gastado")).toBeVisible();
+    await expectChartsWithoutClipping(page);
   });
 
   test("switch de usuario y logout", async ({ page }) => {
