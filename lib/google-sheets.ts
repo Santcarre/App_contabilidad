@@ -83,6 +83,41 @@ export class SheetsClient {
     return res.data.values ?? [];
   }
 
+  async getSheetTitles(): Promise<string[]> {
+    const meta = await this.sheets.spreadsheets.get({
+      spreadsheetId: this.spreadsheetId,
+      fields: "sheets(properties(title))",
+    });
+    return (meta.data.sheets ?? [])
+      .map((s) => s.properties?.title)
+      .filter((t): t is string => Boolean(t));
+  }
+
+  async createSheetsWithHeaders(specs: Array<{ title: string; headers: string[] }>): Promise<void> {
+    if (specs.length === 0) return;
+    await this.retry(async () => {
+      await this.sheets.spreadsheets.batchUpdate({
+        spreadsheetId: this.spreadsheetId,
+        requestBody: {
+          requests: specs.map((s) => ({
+            addSheet: {
+              properties: {
+                title: s.title,
+                gridProperties: { frozenRowCount: 1 },
+              },
+            },
+          })),
+        },
+      });
+    });
+    await this.batchUpdate(
+      specs.map((s) => ({
+        range: `${s.title}!A1`,
+        values: [s.headers],
+      }))
+    );
+  }
+
   async deleteRows(sheetName: string, rowNumber: number): Promise<void> {
     await this.retry(async () => {
       const meta = await this.sheets.spreadsheets.get({

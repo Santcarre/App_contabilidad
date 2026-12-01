@@ -1,6 +1,7 @@
 import { google, sheets_v4 } from "googleapis";
 import { OAuth2Client } from "google-auth-library";
 import { encrypt } from "./encryption";
+import { ABONOS_DEUDA_HEADERS, DEUDAS_HEADERS } from "./sheets-migration";
 
 const USERS_SPREADSHEET_ID = process.env.GOOGLE_USERS_SPREADSHEET_ID ?? "";
 const SERVICE_ACCOUNT_EMAIL = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL ?? "";
@@ -92,6 +93,8 @@ async function writeHeadersAndSeed(sheets: sheets_v4.Sheets, spreadsheetId: stri
     Recurrentes: ["id", "type", "amountOriginal", "currencyOriginal", "categoryId", "sourceId", "frequency", "dayOfMonth", "startDate", "endDate", "active", "nextGeneration", "lastGenerated", "createdAt", "note"],
     Configuracion: ["key", "value", "updatedAt"],
     TasasCambio: ["baseCurrency", "targetCurrency", "rate", "source", "date", "fetchedAt"],
+    Deudas: DEUDAS_HEADERS,
+    AbonosDeuda: ABONOS_DEUDA_HEADERS,
   };
 
   for (const [sheetName, header] of Object.entries(headers)) {
@@ -173,6 +176,8 @@ export async function getOrCreateUserSheet(email: string, accessToken: string, r
         { properties: { title: "Recurrentes", gridProperties: { frozenRowCount: 1 } } },
         { properties: { title: "Configuracion", gridProperties: { frozenRowCount: 1 } } },
         { properties: { title: "TasasCambio", gridProperties: { frozenRowCount: 1 } } },
+        { properties: { title: "Deudas", gridProperties: { frozenRowCount: 1 } } },
+        { properties: { title: "AbonosDeuda", gridProperties: { frozenRowCount: 1 } } },
       ],
     },
   });
