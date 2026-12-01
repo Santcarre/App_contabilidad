@@ -3,6 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TransactionDetailsDialog } from "@/components/transaccion-detalle";
+import { NetWorthCard } from "@/components/debts/net-worth-card";
 import {
   Plus,
   TrendingUp,
@@ -150,6 +151,12 @@ export default function DashboardPage() {
           </Card>
         ))}
       </div>
+
+      <NetWorthCard
+        netWorth={report?.netWorth}
+        currencyBase={base}
+        loading={isLoading}
+      />
 
       <div className="grid gap-4 md:grid-cols-3">
         {quickActions.map((action) => (

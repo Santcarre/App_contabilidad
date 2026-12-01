@@ -15,6 +15,7 @@ import dynamic from "next/dynamic";
 import { exportToCSV } from "@/utils/export";
 import { getColorValue } from "@/lib/color-map";
 import { Switch } from "@/components/ui/switch";
+import { NetWorthCard } from "@/components/debts/net-worth-card";
 
 const TREND_SERIES = [
   { key: "income", label: "Ingresos", color: "#22c55e" },
@@ -297,6 +298,13 @@ function ReportesContent() {
                 </CardContent>
               </Card>
             </div>
+
+            {report.netWorth && (
+              <NetWorthCard
+                netWorth={report.netWorth}
+                currencyBase={currencyBase}
+              />
+            )}
 
             <Card>
               <CardHeader>
