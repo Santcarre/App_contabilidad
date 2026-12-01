@@ -1,3 +1,5 @@
+import { convertAmountToBase, type RateRow } from "./currency";
+
 export interface ReportTransaction {
   id: string;
   type: "gasto" | "ingreso";
@@ -12,6 +14,7 @@ export interface ReportTransaction {
   sourceName: string;
   sourceColor?: string;
   note?: string;
+  transferId?: string;
 }
 
 export interface MonthSummary {
@@ -254,4 +257,204 @@ export function summarizeWithPrevPeriod(
   const prevRange = periodRange(period, previousPeriodDate(period, dateStr));
   const prev = summarizeRange(transactions, prevRange.start, prevRange.end);
   return { ...current, prevIncome: prev.income, prevExpense: prev.expense, prevBalance: prev.balance };
+}
+
+export function excludeTransfers<T extends { transferId?: string }>(transactions: T[]): T[] {
+  return transactions.filter((tx) => !tx.transferId);
+}
+
+export interface SavingsRatePoint {
+  month: string;
+  income: number;
+  expense: number;
+  saved: number;
+  savingsRate: number | null;
+}
+
+export function buildSavingsRateTrend(trend: TrendPoint[]): SavingsRatePoint[] {
+  return trend.map((t) => {
+    const saved = round2(t.income - t.expense);
+    const savingsRate = t.income > 0 ? round2(((t.income - t.expense) / t.income) * 100) : null;
+    return { month: t.month, income: t.income, expense: t.expense, saved, savingsRate };
+  });
+}
+
+export interface WeekdaySpendingPoint {
+  dayIndex: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  label: string;
+  total: number;
+  count: number;
+  average: number;
+}
+
+const WEEKDAY_LABELS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
+
+export function buildWeekdaySpending(transactions: ReportTransaction[], month: string): WeekdaySpendingPoint[] {
+  const buckets = WEEKDAY_LABELS.map((label, i) => ({
+    dayIndex: i as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+    label,
+    total: 0,
+    count: 0,
+  }));
+
+  for (const tx of transactions) {
+    if (tx.type !== "gasto" || !isInMonth(tx.date, month)) continue;
+    const parts = tx.date.split("-").map(Number);
+    if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) continue;
+    const [y, m, d] = parts;
+    const idx = (new Date(y, m - 1, d).getDay() + 6) % 7;
+    buckets[idx].total += tx.amountBase;
+    buckets[idx].count += 1;
+  }
+
+  return buckets.map((b) => ({
+    dayIndex: b.dayIndex,
+    label: b.label,
+    total: round2(b.total),
+    count: b.count,
+    average: b.count > 0 ? round2(b.total / b.count) : 0,
+  }));
+}
+
+export interface CategoryTrendSeries {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface CategoryTrendPoint {
+  month: string;
+  [categoryId: string]: string | number;
+}
+
+export interface CategoryTrendData {
+  series: CategoryTrendSeries[];
+  points: CategoryTrendPoint[];
+}
+
+export function buildCategoryMonthlyTrend(
+  transactions: ReportTransaction[],
+  endMonth: string,
+  type: "gasto" | "ingreso",
+  topN = 5
+): CategoryTrendData {
+  const relevant = transactions.filter((tx) => tx.type === type && monthKey(tx.date) <= endMonth);
+  if (relevant.length === 0) return { series: [], points: [] };
+
+  let startMonth = endMonth;
+  const catTotals = new Map<string, { name: string; color: string; total: number }>();
+  for (const tx of relevant) {
+    const mk = monthKey(tx.date);
+    if (mk < startMonth) startMonth = mk;
+    const id = tx.categoryId || "sin-categoria";
+    const entry = catTotals.get(id) ?? { name: tx.categoryName, color: tx.categoryColor, total: 0 };
+    entry.total += tx.amountBase;
+    catTotals.set(id, entry);
+  }
+  if (startMonth > endMonth) return { series: [], points: [] };
+
+  const sorted = [...catTotals.entries()].sort((a, b) => b[1].total - a[1].total);
+  const topIds = new Set(sorted.slice(0, topN).map(([id]) => id));
+  const hasOthers = sorted.length > topN;
+
+  const series: CategoryTrendSeries[] = sorted.slice(0, topN).map(([id, info]) => ({
+    id,
+    name: info.name,
+    color: info.color,
+  }));
+  if (hasOthers) {
+    series.push({ id: "otros", name: "Otros", color: "slate-500" });
+  }
+
+  const byMonth = new Map<string, Map<string, number>>();
+  for (const tx of relevant) {
+    const mk = monthKey(tx.date);
+    const rawId = tx.categoryId || "sin-categoria";
+    const bucketId = topIds.has(rawId) ? rawId : "otros";
+    let monthMap = byMonth.get(mk);
+    if (!monthMap) {
+      monthMap = new Map();
+      byMonth.set(mk, monthMap);
+    }
+    monthMap.set(bucketId, (monthMap.get(bucketId) ?? 0) + tx.amountBase);
+  }
+
+  const points: CategoryTrendPoint[] = [];
+  let current = startMonth;
+  let guard = 0;
+  while (current <= endMonth && guard < 600) {
+    const monthMap = byMonth.get(current);
+    const point: CategoryTrendPoint = { month: current };
+    for (const s of series) {
+      point[s.id] = round2(monthMap?.get(s.id) ?? 0);
+    }
+    points.push(point);
+    current = shiftMonth(current, 1);
+    guard++;
+  }
+
+  return { series, points };
+}
+
+export interface RawBudgetRow {
+  id: string;
+  categoryId: string;
+  limitAmount: number;
+  periodKey: string;
+  currencyBase: string;
+  periodo: BudgetPeriod;
+}
+
+export interface BudgetVsActualItem {
+  id: string;
+  categoryId: string;
+  categoryName: string;
+  categoryColor: string;
+  limit: number;
+  spent: number;
+  remaining: number;
+  percentage: number;
+  status: "ok" | "warning" | "exceeded";
+}
+
+export function buildBudgetVsActual(
+  budgets: RawBudgetRow[],
+  transactions: ReportTransaction[],
+  categories: Map<string, { name: string; color: string }>,
+  month: string,
+  currencyBase: string,
+  rateRows: RateRow[]
+): BudgetVsActualItem[] {
+  const spentByCategory = new Map<string, number>();
+  for (const tx of transactions) {
+    if (tx.type !== "gasto" || !isInMonth(tx.date, month)) continue;
+    spentByCategory.set(tx.categoryId, (spentByCategory.get(tx.categoryId) ?? 0) + tx.amountBase);
+  }
+
+  const refDate = `${month}-01`;
+  return budgets
+    .filter((b) => b.periodo === "mes" && b.periodKey === month)
+    .map((b) => {
+      const cat = categories.get(b.categoryId);
+      const limit = round2(
+        convertAmountToBase(Number.isFinite(b.limitAmount) ? b.limitAmount : 0, b.currencyBase || "COP", currencyBase, refDate, rateRows)
+      );
+      const spent = round2(spentByCategory.get(b.categoryId) ?? 0);
+      const remaining = round2(limit - spent);
+      const percentage = limit > 0 ? round2((spent / limit) * 100) : 0;
+      const status: "ok" | "warning" | "exceeded" =
+        percentage >= 100 ? "exceeded" : percentage >= 80 ? "warning" : "ok";
+      return {
+        id: b.id,
+        categoryId: b.categoryId,
+        categoryName: cat?.name ?? "Desconocida",
+        categoryColor: cat?.color ?? "gray-500",
+        limit,
+        spent,
+        remaining,
+        percentage,
+        status,
+      };
+    })
+    .sort((a, b) => b.percentage - a.percentage);
 }
